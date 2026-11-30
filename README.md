@@ -1,5 +1,9 @@
 # Scheda D&D: web app
 
+## 👉 [Apri l'app](https://manicpeach492.github.io/scheda-dnd/)
+
+Indirizzo: **https://manicpeach492.github.io/scheda-dnd/**
+
 ## File
 - `index.html`: l'app
 - `manifest.webmanifest`, `sw.js`: rendono l'app installabile e la fanno funzionare offline
