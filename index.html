@@ -5177,10 +5177,26 @@ async function ghErr(r, path){
   e.retryAfter = num(r.headers.get("retry-after")) * 1000;
   return e;
 }
+/* contatore delle richieste e limite di GitHub (5000 all'ora per account) */
+const LS_REQ = "scheda-dnd5e-sync-richieste";
+let reqLog = (() => { try { return (JSON.parse(localStorage.getItem(LS_REQ) || "[]") || []).filter(t => t > Date.now() - 3600000); } catch(e){ return []; } })();
+const rate = { left: null, limit: null, reset: 0 };
+function countReq(r){
+  reqLog.push(Date.now()); reqLog = reqLog.filter(t => t > Date.now() - 3600000);
+  try { localStorage.setItem(LS_REQ, JSON.stringify(reqLog)); } catch(e){}
+  if (r && r.headers){
+    const l = r.headers.get("x-ratelimit-remaining"); if (l != null && l !== "") rate.left = num(l);
+    const m = r.headers.get("x-ratelimit-limit"); if (m) rate.limit = num(m);
+    const z = r.headers.get("x-ratelimit-reset"); if (z) rate.reset = num(z) * 1000;
+  }
+}
+let lastPatch = 0;
 async function gh(path, opt = {}){
+  if (opt.method === "PATCH"){ const w = lastPatch + 3000 - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w)); lastPatch = Date.now(); }
   const r = await fetch(GH + path, Object.assign({ cache: "no-store" }, opt, {
     headers: Object.assign({ "Accept": "application/vnd.github+json", "Authorization": "Bearer " + SYNC.token, "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
   }));
+  countReq(r);
   if (opt.raw) return r;
   if (!r.ok) throw await ghErr(r, path);
   return r.status === 204 ? null : r.json();
@@ -5354,7 +5370,8 @@ document.addEventListener("click", e => { if (e.target.closest("#btnRefresh")) r
 function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 600 : ms); }
 function refreshSyncInfo(){
   const el = $("#syncInfo"); if (!el) return;
-  el.innerHTML = SYNC.err ? esc(SYNC.err) + (SYNC.detail ? `<br><span style="font-size:.8rem">Dettaglio tecnico: ${esc(SYNC.detail)}</span>` : "") : esc(SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…");
+  const usage = `<br><span style="font-size:.8rem">Richieste a GitHub da questo dispositivo nell'ultima ora: ${reqLog.length}${rate.left != null ? ` · rimaste all'account: ${rate.left} su ${rate.limit || 5000}` : ""}</span>`;
+  el.innerHTML = (SYNC.err ? esc(SYNC.err) + (SYNC.detail ? `<br><span style="font-size:.8rem">Dettaglio tecnico: ${esc(SYNC.detail)}</span>` : "") : esc(SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…")) + usage;
 }
 async function syncConnect(){
   const inp = $("#syncToken"), tok = inp ? inp.value.trim() : "";
@@ -5401,7 +5418,20 @@ document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target &&
 document.addEventListener("change", e => { if (e.target && e.target.id === "histPick"){ if (e.target.value) openRevision(e.target.value); else { hist.open = ""; renderHistory(); } } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") gistKick(300); else if (syncOn()) gistSync(); });
 window.addEventListener("online", () => gistKick(300));
-setInterval(() => { if (document.visibilityState === "visible" && !SYNC.busy) gistSync(); }, 8000);
+/* controllo periodico: veloce mentre usi l'app, più rado quando è ferma o se il limite di GitHub si avvicina */
+let lastUse = Date.now();
+["pointerdown", "keydown", "input"].forEach(ev => document.addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true }));
+function pollDelay(){
+  const idle = Date.now() - lastUse;
+  let d = idle < 120000 ? 8000 : idle < 600000 ? 30000 : 90000;
+  if (reqLog.length > 900) d = Math.max(d, 60000);             /* troppe richieste da questo dispositivo nell'ultima ora */
+  if (rate.left != null && rate.left < 1500) d = Math.max(d, 60000);
+  if (rate.left != null && rate.left < 300) d = Math.max(d, Math.max(120000, rate.reset - Date.now()));
+  return d;
+}
+(function pollLoop(){
+  setTimeout(() => { if (document.visibilityState === "visible" && !SYNC.busy) gistSync(); pollLoop(); }, pollDelay());
+})();
 /* ---------- avvio e sincronizzazione ---------- */
 let synced = false, started = false, loadTimer = 0;
 
