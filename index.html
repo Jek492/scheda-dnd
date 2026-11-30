@@ -15,9 +15,10 @@
 <meta name="theme-color" content="#12171e" media="(prefers-color-scheme: dark)">
 <style>html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
 </head><body>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Marcellus&display=swap">
+<style>
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
+@font-face{font-family:"Marcellus";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/marcellus.woff2) format("woff2")}
+</style>
 <style>
 /* Layout: barra personaggio fissa in alto (PF, CA, iniziativa), schede a tab sotto, un pannello per tab. */
 :root{
@@ -4258,7 +4259,7 @@ function renderPane(name){
   const el = $("#pane-" + name); el.innerHTML = PANES[name](); enhanceCards(el); applyLayout(); derive();
   if (name === "spells") renderCatalog();
   if (name === "combat") renderRolls();
-  if (name === "settings"){ updateStoreInfo(); refreshSyncInfo(); }
+  if (name === "settings"){ updateStoreInfo(); refreshSyncInfo(); renderHistory(); }
 }
 function renderAll(){
   renderVitals(); renderTabs();
@@ -4867,7 +4868,7 @@ function updateStoreInfo(){
   } else if (colRef){
     t = "Sto aspettando la risposta dell'archivio online. Intanto ogni modifica è tenuta su questo dispositivo e verrà inviata appena possibile.";
   } else if (syncOn()){
-    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo Gist privato su GitHub." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
+    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo Gist secret su GitHub." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
   } else if (!window.claude){
     t = "Le schede sono salvate solo su questo dispositivo. Attiva la sincronizzazione qui sotto per averle anche sugli altri, oppure esporta un backup completo.";
   } else {
@@ -5018,6 +5019,10 @@ const GIST_FILE = "scheda-dnd5e.json", GH = "https://api.github.com";
 const SYNC = (() => { try { return Object.assign({ token: "", gistId: "", last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { token: "", gistId: "", last: 0 }; } })();
 SYNC.busy = false; SYNC.again = false; SYNC.err = ""; SYNC.timer = 0;
 let tombs = (() => { try { return JSON.parse(localStorage.getItem(LS_TOMB) || "{}") || {}; } catch(e){ return {}; } })();
+const LS_BASE = "scheda-dnd5e-sync-base";
+let bases = (() => { try { return JSON.parse(localStorage.getItem(LS_BASE) || "{}") || {}; } catch(e){ return {}; } })();
+function basesSave(){ try { localStorage.setItem(LS_BASE, JSON.stringify(bases)); } catch(e){} }
+function markSynced(){ bases = {}; chars.forEach((c, id) => { bases[id] = num(c.updatedAt); }); basesSave(); }
 let themeAt = (() => { try { return num(localStorage.getItem(LS_THEME_AT)); } catch(e){ return 0; } })();
 const syncOn = () => !window.claude && !!SYNC.token;
 function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ token: SYNC.token, gistId: SYNC.gistId, last: SYNC.last })); } catch(e){} }
@@ -5051,6 +5056,7 @@ async function readGist(){
   if (f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
   try { return JSON.parse(text || "{}"); } catch(e){ return null; }
 }
+let conflicts = [];
 function mergeRemote(remote){
   const rc = (remote && remote.chars) || {}, rd = (remote && remote.deleted) || {};
   const del = Object.assign({}, rd); Object.keys(tombs).forEach(k => { del[k] = Math.max(num(del[k]), num(tombs[k])); });
@@ -5061,6 +5067,15 @@ function mergeRemote(remote){
     if (L && !R && L.isExample && !num(L.updatedAt) && remoteHas){ chars.delete(id); local = true; if (id === curId) cur = true; return; }
     const lt = L ? num(L.updatedAt) : -1, rt = R ? num(R.updatedAt) : -1, t = num(del[id]);
     if (t && t >= Math.max(lt, rt)){ if (L){ chars.delete(id); local = true; if (id === curId) cur = true; } if (R) push = true; return; }
+    const base = bases[id];
+    if (L && R && lt !== rt && base != null && lt > base && rt > base){
+      /* modificato su due dispositivi dall'ultima sincronizzazione: tengo entrambe le versioni */
+      const newer = lt > rt ? L : normalize(R), older = lt > rt ? normalize(R) : L;
+      const copy = clone(older); copy.name = (older.name || "Senza nome") + " (copia in conflitto)"; copy.isExample = false; copy.updatedAt = Date.now();
+      chars.set(id, newer); chars.set(uid(), copy); local = true; push = true; if (id === curId) cur = true;
+      conflicts.push(older.name || "Senza nome");
+      return;
+    }
     if (L && (!R || lt > rt)) push = true;
     else if (R && (!L || rt > lt)){ chars.set(id, normalize(R)); local = true; if (id === curId) cur = true; }
   });
@@ -5089,8 +5104,11 @@ async function gistSync(){
     if (!fresh){
       let remote = null;
       try { remote = await readGist(); } catch(e){ if (e.status === 404){ SYNC.gistId = ""; syncSave(); throw e; } throw e; }
+      conflicts = [];
       if (mergeRemote(remote || {})) await gh("/gists/" + SYNC.gistId, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: syncPayload() } } }) });
+      if (conflicts.length) toast("«" + conflicts.join("», «") + "» era stato modificato anche su un altro dispositivo: trovi l'altra versione come «copia in conflitto»");
     }
+    markSynced();
     SYNC.last = Date.now(); SYNC.err = ""; syncSave();
     setStatus("Sincronizzato · " + hhmm());
   } catch(e){
@@ -5101,6 +5119,47 @@ async function gistSync(){
   }
   SYNC.busy = false; refreshSyncInfo(); updateStoreInfo();
   if (SYNC.again){ SYNC.again = false; gistKick(500); }
+}
+/* cronologia: ogni salvataggio sul Gist è una revisione che GitHub conserva */
+const hist = { list: null, open: "", chars: null, busy: false };
+async function loadHistory(){
+  if (!SYNC.gistId){ toast("Sincronizza almeno una volta prima"); return; }
+  hist.busy = true; renderHistory();
+  try { hist.list = (await gh("/gists/" + SYNC.gistId + "/commits?per_page=100")).map(c => ({ v: c.version, at: c.committed_at })); }
+  catch(e){ hist.list = null; toast("Non riesco a leggere la cronologia adesso"); }
+  hist.busy = false; renderHistory();
+}
+async function openRevision(v){
+  hist.open = v; hist.chars = null; hist.busy = true; renderHistory();
+  try {
+    const g = await gh("/gists/" + SYNC.gistId + "/" + v), f = g.files && g.files[GIST_FILE];
+    let text = f ? f.content : "{}";
+    if (f && f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
+    const d = JSON.parse(text || "{}");
+    hist.chars = Object.values(d.chars || {}).filter(c => c && typeof c === "object");
+  } catch(e){ hist.chars = []; toast("Non riesco ad aprire questa versione"); }
+  hist.busy = false; renderHistory();
+}
+function restoreFromRevision(i){
+  const raw = hist.chars && hist.chars[i]; if (!raw) return;
+  const c = normalize(clone(raw)); c.name = (c.name || "Senza nome") + " (recuperato)"; c.isExample = false; c.rev = "";
+  addChar(c); toast("Recuperato come nuovo personaggio: «" + c.name + "»");
+}
+function renderHistory(){
+  const el = $("#histBox"); if (!el) return;
+  const fmt = t => new Date(t).toLocaleString("it-IT", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (hist.busy && !hist.list){ el.innerHTML = `<p class="muted">Carico la cronologia…</p>`; return; }
+  if (!hist.list){ el.innerHTML = ""; return; }
+  const opts = hist.list.map(h => `<option value="${esc(h.v)}"${h.v === hist.open ? " selected" : ""}>${esc(fmt(h.at))}</option>`).join("");
+  let body = "";
+  if (hist.open){
+    if (hist.busy) body = `<p class="muted">Apro la versione…</p>`;
+    else if (hist.chars && hist.chars.length) body = hist.chars.map((c, i) => `<div class="crow"><div class="cinfo"><b>${esc(c.name || "Senza nome")}</b><div class="cmeta muted">PF ${num(c.hp && c.hp.cur)}/${num(c.hp && c.hp.max)}${c.updatedAt ? " · modificato " + esc(fmt(c.updatedAt)) : ""}</div></div><button class="btn small" type="button" data-sync="restore" data-i="${i}">Recupera</button></div>`).join("");
+    else body = `<p class="muted">Nessun personaggio in questa versione.</p>`;
+  }
+  el.innerHTML = `<label class="field" style="margin-top:.6rem"><span class="label">Versione salvata (${hist.list.length})</span>
+    <select id="histPick"><option value="">Scegli data e ora…</option>${opts}</select></label><div style="margin-top:.4rem">${body}</div>
+    <p class="muted" style="font-size:.82rem;margin:.5rem 0 0">«Recupera» aggiunge una copia del personaggio com'era allora: la versione attuale non viene toccata.</p>`;
 }
 function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 2000 : ms); }
 function refreshSyncInfo(){
@@ -5117,18 +5176,19 @@ async function syncConnect(){
   if (activeTab === "settings") renderPane("settings");
 }
 function syncDisconnect(){
-  SYNC.token = ""; SYNC.gistId = ""; SYNC.last = 0; SYNC.err = ""; syncSave();
+  SYNC.token = ""; SYNC.gistId = ""; SYNC.last = 0; SYNC.err = ""; syncSave(); bases = {}; basesSave(); hist.list = null; hist.open = "";
   toast("Sincronizzazione scollegata: le schede restano su questo dispositivo");
   if (activeTab === "settings") renderPane("settings"); updateStoreInfo();
 }
 function syncCard(){
   if (window.claude) return "";
   if (SYNC.token) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0 .3rem">Attiva tramite un Gist privato del tuo account GitHub. Apri l'app su un altro dispositivo e collega lo stesso token: le schede si allineano da sole.</p>
+    <p style="margin:.5rem 0 .3rem">Attiva tramite un Gist secret del tuo account GitHub (non elencato, visibile solo a chi ha il link). Apri l'app su un altro dispositivo e collega lo stesso token: le schede si allineano da sole.</p>
     <p class="muted" id="syncInfo" style="margin:0 0 .75rem"></p>
-    <div class="row" style="flex-wrap:wrap"><button class="btn primary" type="button" data-sync="now">Sincronizza ora</button><button class="btn danger" type="button" data-sync="off">Scollega questo dispositivo</button></div></div>`;
+    <div class="row" style="flex-wrap:wrap"><button class="btn primary" type="button" data-sync="now">Sincronizza ora</button><button class="btn" type="button" data-sync="history">Ripristina da cronologia</button><button class="btn danger" type="button" data-sync="off">Scollega questo dispositivo</button></div>
+    <div id="histBox"></div></div>`;
   return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0">Tieni le stesse schede su iPad, telefono e computer. I dati finiscono in un Gist <b>privato</b> sul tuo account GitHub. Serve farlo una volta per dispositivo:</p>
+    <p style="margin:.5rem 0">Tieni le stesse schede su iPad, telefono e computer. I dati finiscono in un Gist <b>secret</b> (non elencato) sul tuo account GitHub. Serve farlo una volta per dispositivo:</p>
     <ol style="margin:0 0 .75rem; padding-left:1.2rem; font-size:.92rem; line-height:1.6">
       <li>Su GitHub apri <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> e tocca <b>Generate new token</b>.</li>
       <li>Dagli un nome e una scadenza lunga. In <b>Account permissions</b> imposta <b>Gists</b> su <b>Read and write</b>. Non serve altro.</li>
@@ -5144,8 +5204,11 @@ document.addEventListener("click", e => {
   if (k === "connect") syncConnect();
   else if (k === "now"){ toast("Sincronizzazione…"); gistSync(); }
   else if (k === "off") syncDisconnect();
+  else if (k === "history") loadHistory();
+  else if (k === "restore") restoreFromRevision(Number(b.dataset.i));
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "syncToken") syncConnect(); });
+document.addEventListener("change", e => { if (e.target && e.target.id === "histPick"){ if (e.target.value) openRevision(e.target.value); else { hist.open = ""; renderHistory(); } } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") gistKick(300); else if (syncOn()) gistSync(); });
 window.addEventListener("online", () => gistKick(300));
 setInterval(() => { if (document.visibilityState === "visible") gistSync(); }, 30000);

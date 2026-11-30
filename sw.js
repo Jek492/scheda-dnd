@@ -1,6 +1,6 @@
 /* Service worker: l'app funziona anche offline. Cambia VERSION quando aggiorni i file. */
-const VERSION = "scheda-dnd-v1";
-const CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const VERSION = "scheda-dnd-v2";
+const CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "fonts/inter.woff2", "fonts/marcellus.woff2"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
