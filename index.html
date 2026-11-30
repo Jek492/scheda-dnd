@@ -255,6 +255,24 @@ details summary{cursor:pointer; color:var(--accent); font-size:.85rem; margin-to
 }
 @media (prefers-reduced-motion: reduce){ .bar>i{transition:none} }
 
+/* ---------- finestra dei conflitti ---------- */
+#conflictBox{position:fixed; inset:0; z-index:50; background:rgb(0 0 0 / .45); display:flex; align-items:flex-start; justify-content:center; overflow-y:auto;
+  padding:calc(env(safe-area-inset-top, 0px) + 1rem) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 1rem) max(16px, env(safe-area-inset-left, 0px))}
+#conflictBox[hidden]{display:none!important}
+body.cf-open{overflow:hidden}
+.cfpanel{background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:1rem; width:min(100%, 900px); box-shadow:0 10px 40px rgb(0 0 0 / .3)}
+.cfpanel h2{font-size:1.3rem}
+.cfgrid{display:grid; gap:0}
+.cfrow{display:grid; grid-template-columns:minmax(6rem,.7fr) minmax(0,1fr) minmax(0,1fr); gap:.6rem; padding:.5rem 0; border-bottom:1px solid var(--line); align-items:start}
+.cfheads{position:sticky; top:-1rem; background:var(--surface); z-index:1; border-bottom:2px solid var(--line)}
+.cflab{font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:500; padding-top:.15rem}
+.cfval{font-size:.9rem; overflow-wrap:anywhere}
+.cfadd{color:var(--accent); font-weight:600}
+.cfhead{display:flex; flex-direction:column; gap:.2rem; align-items:flex-start}
+.cfhead .btn{margin-top:.35rem; width:100%}
+.cfv{font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:var(--accent); font-weight:600}
+@media (max-width:560px){ .cfrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .cflab{grid-column:1/-1} .cfheads .cflab{display:none} }
+
 /* ---------- iPad: comandi più grandi al tocco (body.touch) ---------- */
 body.touch{-webkit-tap-highlight-color:transparent}
 body.touch button,body.touch .tog,body.touch select,body.touch label{touch-action:manipulation}
@@ -312,6 +330,7 @@ body.tab-l main>.tabs .tab{flex:1 1 auto}
     <button class="btn danger" id="btnDel" type="button">Elimina</button>
     <span class="grow"></span>
     <span class="status" id="status" role="status" aria-live="polite">Caricamento…</span>
+    <button class="btn danger" id="btnConflict" type="button" data-cf="open" hidden>⚠ Conflitto</button>
     <button class="btn" id="btnLayout" type="button" data-act="layouttoggle" aria-pressed="false">⇅ Sposta sezioni</button>
     <button class="btn" id="btnBackup" type="button" hidden>Backup</button>
     <button class="btn primary" id="btnSave" type="button">Salva</button>
@@ -333,6 +352,7 @@ body.tab-l main>.tabs .tab{flex:1 1 auto}
   </main>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div id="conflictBox" hidden></div>
 <script>
 /* ---------- dati: classi, razze, tabelle ---------- */
 /* caster: full | half | halfup | third | pact | none ; abbr = lettera usata nell'elenco incantesimi */
@@ -3549,7 +3569,7 @@ function lsSel(id){ try { if (id) localStorage.setItem(LS_SEL, id); else return 
 /* ---------- salvataggio ---------- */
 function markDirty(id){
   const c = chars.get(id || curId); if (!c) return;
-  c.updatedAt = Date.now(); dirty.add(id || curId); lsWrite();
+  c.updatedAt = Date.now(); if (typeof DEVICE === "string") c.editedOn = DEVICE; dirty.add(id || curId); lsWrite();
   setStatus("Salvataggio…");
   clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
 }
@@ -5013,7 +5033,127 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => { if (dirty.size){ lsWrite(); clearTimeout(saveTimer); flush(); } });
 window.addEventListener("beforeunload", e => { if (dirty.size || saving){ lsWrite(); e.preventDefault(); e.returnValue = ""; } });
-/* ---------- sincronizzazione tra dispositivi (Gist privato GitHub) ---------- */
+/* ---------- conflitti: scegli quale versione tenere ---------- */
+const DEVICE = (() => {
+  const ua = navigator.userAgent || "";
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? "telefono Android" : "tablet Android";
+  if (/Macintosh/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "PC Windows";
+  return "computer";
+})();
+let cfSkip = new Set(), cfPick = null;
+function pendingConflicts(){
+  const out = [];
+  chars.forEach((c, id) => {
+    if (!c.conflictOf) return;
+    if (!chars.has(c.conflictOf)){ /* l'originale non c'è più: la copia torna normale */
+      delete c.conflictOf; if (c.conflictName) c.name = c.conflictName; delete c.conflictName; delete c.conflictEditedAt; markDirty(id); return;
+    }
+    out.push({ copyId: id, origId: c.conflictOf });
+  });
+  return out;
+}
+const cfName = c => c.conflictName || c.name || "Senza nome";
+const cfWhen = c => { const t = num(c.conflictEditedAt || c.updatedAt); return t ? new Date(t).toLocaleString("it-IT", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "data sconosciuta"; };
+const itemNames = (arr, f) => (Array.isArray(arr) ? arr : []).map(f).filter(Boolean);
+function cfRows(c){
+  const ab = ABIL.map(a => a[1] + " " + num(c.abilities && c.abilities[a[0]], 10)).join(" · ");
+  const slots = SLOT_LEVELS.filter(l => c.slots && c.slots[l] && num(c.slots[l].max)).map(l => `${l}°: ${num(c.slots[l].used)}/${num(c.slots[l].max)}`).join(" · ");
+  const short = (t, n) => { t = String(t || "").trim().replace(/\s+/g, " "); return t ? (t.length > n ? t.slice(0, n) + "…" : t) : "—"; };
+  const txt = ["features", "traits", "ideals", "bonds", "flaws", "languages"].map(k => c[k] || "").join(" | ");
+  return [
+    ["Nome", cfName(c)],
+    ["Classe e livello", (classSummary(c) || "—") + " · liv. " + num(c.level, 1)],
+    ["Razza e background", [c.race, c.subrace, c.background].filter(Boolean).join(" · ") || "—"],
+    ["Punti ferita", `${num(c.hp && c.hp.cur)}/${num(c.hp && c.hp.max)}` + (num(c.hp && c.hp.temp) ? ` (+${num(c.hp.temp)} temp.)` : "")],
+    ["Esperienza", String(num(c.xp))],
+    ["Caratteristiche", ab],
+    ["Condizioni ed esaurimento", (itemNames(c.conditions, x => x).join(", ") || "nessuna") + (num(c.exhaustion) ? ` · esaurimento ${num(c.exhaustion)}` : "")],
+    ["Tiri contro morte", `${num(c.deathS)} successi · ${num(c.deathF)} fallimenti`],
+    ["Stati", [c.inspiration && "Ispirazione", c.concentration && "Concentrazione", c.guidance && "Guida"].filter(Boolean).join(", ") || "nessuno"],
+    ["Slot incantesimo usati", slots || "—"],
+    ["Incantesimi", itemNames(c.spells, s => s && s.name).join(", ") || "—"],
+    ["Attacchi", itemNames(c.attacks, a => a && a.name).join(", ") || "—"],
+    ["Inventario", itemNames(c.inventory, i => i && i.name && (num(i.qty, 1) !== 1 ? `${i.name} ×${num(i.qty, 1)}` : i.name)).join(", ") || "—"],
+    ["Monete", ["pp", "gp", "ep", "sp", "cp"].map(k => num(c.coins && c.coins[k]) + " " + { pp: "mp", gp: "mo", ep: "me", sp: "ma", cp: "mr" }[k]).join(" · ")],
+    ["Talenti", itemNames(c.feats, f => typeof f === "string" ? f : f && (f.name || f.n)).join(", ") || "—"],
+    ["Risorse usate", JSON.stringify(c.res || {}) + JSON.stringify(c.customRes || []) + " pact " + num(c.pactUsed), true],
+    ["Note", short(c.notes, 140)],
+    ["Diario delle sessioni", (Array.isArray(c.log) ? c.log.length : 0) + " voci" + (Array.isArray(c.log) && c.log.length ? " · ultima: " + short(c.log[0] && c.log[0].text, 80) : "")],
+    ["Tratti, ideali, linguaggi", short(txt.replace(/^[\s|]+$/, ""), 140)],
+  ];
+}
+function cfListDiff(a, b){
+  const A = a.split(", ").filter(x => x && x !== "—"), B = b.split(", ").filter(x => x && x !== "—");
+  const onlyA = A.filter(x => !B.includes(x)), onlyB = B.filter(x => !A.includes(x));
+  return { onlyA, onlyB };
+}
+function renderConflict(){
+  const box = $("#conflictBox"), chip = $("#btnConflict");
+  const list = pendingConflicts();
+  if (chip){ chip.hidden = !list.length; chip.textContent = list.length > 1 ? `⚠ ${list.length} conflitti` : "⚠ Conflitto"; }
+  const cf = list.find(x => !cfSkip.has(x.copyId));
+  if (!box) return;
+  if (!cf){ box.hidden = true; box.innerHTML = ""; cfPick = null; document.body.classList.remove("cf-open"); return; }
+  const O = chars.get(cf.origId), K = chars.get(cf.copyId);
+  const vers = [{ key: "orig", c: O }, { key: "copy", c: K }].sort((x, y) => num(y.c.conflictEditedAt || y.c.updatedAt) - num(x.c.conflictEditedAt || x.c.updatedAt));
+  const rA = cfRows(vers[0].c), rB = cfRows(vers[1].c);
+  const listy = new Set(["Incantesimi", "Attacchi", "Inventario", "Talenti", "Condizioni ed esaurimento"]);
+  let diffs = 0;
+  const rows = rA.map((r, i) => {
+    const a = r[1], b = rB[i][1], same = a === b; if (!same) diffs++;
+    if (same) return "";
+    if (r[2]) return `<div class="cfrow"><div class="cflab">${esc(r[0])}</div><div class="cfval">diverse</div><div class="cfval">diverse</div></div>`;
+    let va = esc(a), vb = esc(b);
+    if (listy.has(r[0])){
+      const d = cfListDiff(a, b);
+      va = (d.onlyA.length ? `<span class="cfadd">solo qui: ${esc(d.onlyA.join(", "))}</span>` : "") || esc(a);
+      vb = (d.onlyB.length ? `<span class="cfadd">solo qui: ${esc(d.onlyB.join(", "))}</span>` : "") || esc(b);
+      if (!d.onlyA.length && !d.onlyB.length){ va = esc(a); vb = esc(b); }
+    }
+    return `<div class="cfrow"><div class="cflab">${esc(r[0])}</div><div class="cfval">${va}</div><div class="cfval">${vb}</div></div>`;
+  }).join("");
+  const head = (v, n) => `<div class="cfhead"><div class="cfv">${n === 0 ? "Più recente" : "Meno recente"}</div><b>${esc(cfWhen(v.c))}</b><span class="muted">${v.c.editedOn ? "su " + esc(v.c.editedOn) : ""}</span>
+    <button class="btn ${cfPick === v.key ? "primary" : ""}" type="button" data-cf="pick" data-k="${v.key}">${cfPick === v.key ? "✓ Da tenere" : "Tieni questa"}</button></div>`;
+  const keep = vers.find(v => v.key === cfPick), drop = vers.find(v => v.key !== cfPick);
+  box.hidden = false; document.body.classList.add("cf-open");
+  box.innerHTML = `<div class="cfpanel" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
+    <h2 id="cfTitle">Due versioni di «${esc(cfName(O))}»</h2>
+    <p class="muted" style="margin:.3rem 0 .8rem">Il personaggio è stato modificato su due dispositivi prima che si sincronizzassero. Scegli quale versione tenere: l'altra verrà eliminata ovunque.</p>
+    <div class="cfgrid">
+      <div class="cfrow cfheads"><div class="cflab"></div>${head(vers[0], 0)}${head(vers[1], 1)}</div>
+      ${rows || `<p class="muted">Le due versioni sembrano uguali nei dati principali: puoi tenerne una qualsiasi.</p>`}
+    </div>
+    ${diffs ? `<p class="muted" style="font-size:.82rem;margin:.5rem 0 0">Sono mostrate solo le ${diffs} voci diverse.</p>` : ""}
+    ${cfPick ? `<div class="confirm" style="margin-top:.8rem"><span>Tieni la versione <b>${esc(cfLabel(keep))}</b> ed elimina quella <b>${esc(cfLabel(drop))}</b>? Se cambi idea la recuperi da Impostazioni → Ripristina da cronologia.</span>
+      <button class="btn primary small" type="button" data-cf="ok">Conferma</button><button class="btn small" type="button" data-cf="undo">Annulla</button></div>` : ""}
+    <div class="row" style="justify-content:flex-end;margin-top:.8rem"><button class="btn ghost" type="button" data-cf="later">Decidi dopo</button></div>
+  </div>`;
+}
+function cfLabel(v){ return (v.c.editedOn ? "fatta su " + v.c.editedOn + ", " : "") + cfWhen(v.c) + " (" + cfName(v.c) + ", PF " + num(v.c.hp && v.c.hp.cur) + "/" + num(v.c.hp && v.c.hp.max) + ")"; }
+function resolveConflict(){
+  const cf = pendingConflicts().find(x => !cfSkip.has(x.copyId)); if (!cf || !cfPick) return;
+  const O = chars.get(cf.origId), K = chars.get(cf.copyId);
+  if (cfPick === "copy"){
+    const c = clone(K); c.name = cfName(K); delete c.conflictOf; delete c.conflictName; delete c.conflictEditedAt;
+    chars.set(cf.origId, c);
+  }
+  chars.delete(cf.copyId); markDeleted(cf.copyId); cfPick = null;
+  markDirty(cf.origId); renderSelect(); selectChar(cf.origId);
+  toast("Fatto: tenuta la versione scelta"); renderConflict(); gistKick(300);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cf]"); if (!b) return;
+  const k = b.dataset.cf;
+  if (k === "pick"){ cfPick = b.dataset.k; renderConflict(); }
+  else if (k === "undo"){ cfPick = null; renderConflict(); }
+  else if (k === "ok") resolveConflict();
+  else if (k === "later"){ const cf = pendingConflicts().find(x => !cfSkip.has(x.copyId)); if (cf) cfSkip.add(cf.copyId); cfPick = null; renderConflict(); toast("Puoi riaprirlo dal pulsante ⚠ in alto"); }
+  else if (k === "open"){ cfSkip.clear(); cfPick = null; renderConflict(); }
+});
+/* ---------- sincronizzazione tra dispositivi (Gist secret GitHub) ---------- */
 const LS_SYNC = "scheda-dnd5e-sync", LS_TOMB = "scheda-dnd5e-eliminati", LS_THEME_AT = "scheda-dnd5e-tema-agg";
 const GIST_FILE = "scheda-dnd5e.json", GH = "https://api.github.com";
 const SYNC = (() => { try { return Object.assign({ token: "", gistId: "", last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { token: "", gistId: "", last: 0 }; } })();
@@ -5071,7 +5211,7 @@ function mergeRemote(remote){
     if (L && R && lt !== rt && base != null && lt > base && rt > base){
       /* modificato su due dispositivi dall'ultima sincronizzazione: tengo entrambe le versioni */
       const newer = lt > rt ? L : normalize(R), older = lt > rt ? normalize(R) : L;
-      const copy = clone(older); copy.name = (older.name || "Senza nome") + " (copia in conflitto)"; copy.isExample = false; copy.updatedAt = Date.now();
+      const copy = clone(older); copy.conflictName = older.name || "Senza nome"; copy.name = copy.conflictName + " (copia in conflitto)"; copy.conflictOf = id; copy.conflictEditedAt = num(older.updatedAt); copy.isExample = false; copy.updatedAt = Date.now();
       chars.set(id, newer); chars.set(uid(), copy); local = true; push = true; if (id === curId) cur = true;
       conflicts.push(older.name || "Senza nome");
       return;
@@ -5106,7 +5246,7 @@ async function gistSync(){
       try { remote = await readGist(); } catch(e){ if (e.status === 404){ SYNC.gistId = ""; syncSave(); throw e; } throw e; }
       conflicts = [];
       if (mergeRemote(remote || {})) await gh("/gists/" + SYNC.gistId, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: syncPayload() } } }) });
-      if (conflicts.length) toast("«" + conflicts.join("», «") + "» era stato modificato anche su un altro dispositivo: trovi l'altra versione come «copia in conflitto»");
+      if (conflicts.length){ cfSkip.clear(); toast("«" + conflicts.join("», «") + "» è stato modificato su due dispositivi: scegli quale versione tenere"); }
     }
     markSynced();
     SYNC.last = Date.now(); SYNC.err = ""; syncSave();
@@ -5117,7 +5257,7 @@ async function gistSync(){
       : "Sincronizzazione non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
     setStatus(SYNC.err);
   }
-  SYNC.busy = false; refreshSyncInfo(); updateStoreInfo();
+  SYNC.busy = false; refreshSyncInfo(); updateStoreInfo(); renderConflict();
   if (SYNC.again){ SYNC.again = false; gistKick(500); }
 }
 /* cronologia: ogni salvataggio sul Gist è una revisione che GitHub conserva */
@@ -5223,7 +5363,7 @@ function startLocal(msg){
   const sel = lsSel();
   selectChar(sel && chars.has(sel) ? sel : sortedIds()[0]);
   setStatus(msg || "Salvato su questo dispositivo");
-  gistKick(200);
+  gistKick(200); renderConflict();
 }
 function seedCloud(){
   let src = chars;
