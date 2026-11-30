@@ -5170,12 +5170,19 @@ function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ token:
 function tombsSave(){ try { localStorage.setItem(LS_TOMB, JSON.stringify(tombs)); } catch(e){} }
 function touchTheme(){ themeAt = Date.now(); try { localStorage.setItem(LS_THEME_AT, String(themeAt)); } catch(e){} }
 function markDeleted(id){ tombs[id] = Date.now(); tombsSave(); }
+async function ghErr(r, path){
+  const e = new Error("http " + r.status); e.status = r.status; e.path = path || "";
+  try { const j = await r.clone().json(); e.ghMsg = (j && j.message) || ""; } catch(x){ e.ghMsg = ""; }
+  e.rateLeft = r.headers.get("x-ratelimit-remaining"); e.rateReset = num(r.headers.get("x-ratelimit-reset")) * 1000;
+  e.retryAfter = num(r.headers.get("retry-after")) * 1000;
+  return e;
+}
 async function gh(path, opt = {}){
   const r = await fetch(GH + path, Object.assign({ cache: "no-store" }, opt, {
     headers: Object.assign({ "Accept": "application/vnd.github+json", "Authorization": "Bearer " + SYNC.token, "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
   }));
   if (opt.raw) return r;
-  if (!r.ok){ const e = new Error("http " + r.status); e.status = r.status; throw e; }
+  if (!r.ok) throw await ghErr(r, path);
   return r.status === 204 ? null : r.json();
 }
 function syncPayload(){
@@ -5196,7 +5203,7 @@ async function readGist(){
   /* richiesta condizionale: se nulla è cambiato GitHub risponde 304, veloce e senza consumare il limite */
   const r = await gh("/gists/" + SYNC.gistId, { raw: true, headers: gistEtag ? { "If-None-Match": gistEtag } : {} });
   if (r.status === 304) return { notModified: true };
-  if (!r.ok){ const e = new Error("http " + r.status); e.status = r.status; throw e; }
+  if (!r.ok) throw await ghErr(r, "/gists/" + SYNC.gistId);
   gistEtag = r.headers.get("ETag") || "";
   const g = await r.json(), f = g.files && g.files[GIST_FILE];
   if (!f) return null;
@@ -5245,6 +5252,7 @@ function mergeRemote(remote){
 async function gistSync(){
   if (!syncOn()) return;
   if (SYNC.busy){ SYNC.again = true; return; }
+  if (SYNC.pauseUntil && Date.now() < SYNC.pauseUntil) return;
   if (!navigator.onLine){ SYNC.err = "Sei offline: sincronizzo appena torna la connessione."; refreshSyncInfo(); return; }
   SYNC.busy = true; clearTimeout(SYNC.timer);
   try {
@@ -5263,12 +5271,27 @@ async function gistSync(){
       if (conflicts.length){ cfSkip.clear(); toast("«" + conflicts.join("», «") + "» è stato modificato su due dispositivi: scegli quale versione tenere"); }
     }
     markSynced(); syncThemeAt = themeAt;
-    SYNC.last = Date.now(); SYNC.err = ""; syncSave();
+    SYNC.last = Date.now(); SYNC.err = ""; SYNC.detail = ""; syncSave();
     setStatus("Sincronizzato · " + hhmm());
   } catch(e){
-    SYNC.err = e.status === 401 ? "GitHub non accetta il token (scaduto o revocato). Scollega e collegane uno nuovo."
-      : (e.status === 403 || e.status === 404) ? "Il token non ha il permesso «Gists: lettura e scrittura»."
-      : "Sincronizzazione non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
+    const msg = String(e.ghMsg || "").toLowerCase();
+    const rate = e.status === 429 || (e.status === 403 && (e.rateLeft === "0" || /rate limit/.test(msg)));
+    if (rate){
+      const wait = Math.max(60000, e.retryAfter || 0, e.rateReset ? e.rateReset - Date.now() : 0);
+      SYNC.pauseUntil = Date.now() + wait;
+      SYNC.err = "GitHub ha ricevuto troppe richieste: riprendo da solo tra circa " + Math.ceil(wait / 60000) + " min. Le modifiche restano su questo dispositivo.";
+    } else if (e.status === 401){
+      SYNC.err = "GitHub non accetta il token (scaduto, revocato o copiato male). Scollega e collegane uno nuovo.";
+    } else if (e.status === 403 || (e.status === 404 && !/^\/gists\/[^/]+$/.test(e.path))){
+      SYNC.err = "Il token non ha il permesso per i Gist: serve «Gists: Read and write» (token fine-grained) oppure la spunta «gist» (token classico).";
+    } else if (e.status === 404){
+      SYNC.err = "Non trovo più il Gist della sincronizzazione (forse è stato eliminato): ne cerco o ne creo uno nuovo al prossimo tentativo.";
+    } else if (e.status){
+      SYNC.err = "Sincronizzazione non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
+    } else {
+      SYNC.err = "Connessione a GitHub non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
+    }
+    SYNC.detail = e.status ? `GitHub ${e.status}${e.ghMsg ? " · " + e.ghMsg : ""}${e.path ? " · " + e.path.replace(/[0-9a-f]{20,}/g, "…") : ""}` : String(e.message || e);
     setStatus(SYNC.err);
   }
   SYNC.busy = false; refreshSyncInfo(); updateStoreInfo(); renderConflict();
@@ -5331,14 +5354,14 @@ document.addEventListener("click", e => { if (e.target.closest("#btnRefresh")) r
 function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 600 : ms); }
 function refreshSyncInfo(){
   const el = $("#syncInfo"); if (!el) return;
-  el.textContent = SYNC.err || (SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…");
+  el.innerHTML = SYNC.err ? esc(SYNC.err) + (SYNC.detail ? `<br><span style="font-size:.8rem">Dettaglio tecnico: ${esc(SYNC.detail)}</span>` : "") : esc(SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…");
 }
 async function syncConnect(){
   const inp = $("#syncToken"), tok = inp ? inp.value.trim() : "";
   if (!tok){ if (inp) inp.focus(); toast("Incolla prima il token di GitHub"); return; }
   SYNC.token = tok; SYNC.gistId = ""; SYNC.last = 0; SYNC.err = ""; syncSave();
   toast("Collegamento a GitHub…"); await gistSync();
-  if (SYNC.err && !SYNC.gistId){ SYNC.token = ""; SYNC.err = ""; syncSave(); setStatus("Salvato su questo dispositivo"); toast("Collegamento non riuscito: controlla il token e il permesso «Gists: Read and write»"); }
+  if (SYNC.err && !SYNC.gistId){ const m = SYNC.err + (SYNC.detail ? " (" + SYNC.detail + ")" : ""); SYNC.token = ""; SYNC.err = ""; SYNC.detail = ""; syncSave(); setStatus("Salvato su questo dispositivo"); toast("Collegamento non riuscito. " + m); }
   else toast("Sincronizzazione attiva");
   if (activeTab === "settings") renderPane("settings");
 }
