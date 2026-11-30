@@ -330,6 +330,7 @@ body.tab-l main>.tabs .tab{flex:1 1 auto}
     <button class="btn danger" id="btnDel" type="button">Elimina</button>
     <span class="grow"></span>
     <span class="status" id="status" role="status" aria-live="polite">Caricamento…</span>
+    <button class="btn" id="btnRefresh" type="button" title="Scarica le ultime modifiche dagli altri dispositivi">⟳ Aggiorna</button>
     <button class="btn danger" id="btnConflict" type="button" data-cf="open" hidden>⚠ Conflitto</button>
     <button class="btn" id="btnLayout" type="button" data-act="layouttoggle" aria-pressed="false">⇅ Sposta sezioni</button>
     <button class="btn" id="btnBackup" type="button" hidden>Backup</button>
@@ -5171,8 +5172,9 @@ function touchTheme(){ themeAt = Date.now(); try { localStorage.setItem(LS_THEME
 function markDeleted(id){ tombs[id] = Date.now(); tombsSave(); }
 async function gh(path, opt = {}){
   const r = await fetch(GH + path, Object.assign({ cache: "no-store" }, opt, {
-    headers: Object.assign({ "Accept": "application/vnd.github+json", "Authorization": "Bearer " + SYNC.token, "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {})
+    headers: Object.assign({ "Accept": "application/vnd.github+json", "Authorization": "Bearer " + SYNC.token, "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
   }));
+  if (opt.raw) return r;
   if (!r.ok){ const e = new Error("http " + r.status); e.status = r.status; throw e; }
   return r.status === 204 ? null : r.json();
 }
@@ -5189,14 +5191,20 @@ async function findOrCreateGist(){
   const g = await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Scheda D&D · sincronizzazione (non modificare a mano)", public: false, files: { [GIST_FILE]: { content: syncPayload() } } }) });
   return { id: g.id, created: true };
 }
+let gistEtag = "";
 async function readGist(){
-  const g = await gh("/gists/" + SYNC.gistId), f = g.files && g.files[GIST_FILE];
+  /* richiesta condizionale: se nulla è cambiato GitHub risponde 304, veloce e senza consumare il limite */
+  const r = await gh("/gists/" + SYNC.gistId, { raw: true, headers: gistEtag ? { "If-None-Match": gistEtag } : {} });
+  if (r.status === 304) return { notModified: true };
+  if (!r.ok){ const e = new Error("http " + r.status); e.status = r.status; throw e; }
+  gistEtag = r.headers.get("ETag") || "";
+  const g = await r.json(), f = g.files && g.files[GIST_FILE];
   if (!f) return null;
   let text = f.content;
   if (f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
   try { return JSON.parse(text || "{}"); } catch(e){ return null; }
 }
-let conflicts = [];
+let conflicts = [], syncChanged = false, syncThemeAt = 0;
 function mergeRemote(remote){
   const rc = (remote && remote.chars) || {}, rd = (remote && remote.deleted) || {};
   const del = Object.assign({}, rd); Object.keys(tombs).forEach(k => { del[k] = Math.max(num(del[k]), num(tombs[k])); });
@@ -5226,6 +5234,7 @@ function mergeRemote(remote){
     try { localStorage.setItem(LS_THEME_AT, String(themeAt)); } catch(e){}
     applyTheme(); lsThemeSave(); if (activeTab === "settings") renderPane("settings");
   } else if (themeAt > rta) push = true;
+  if (local) syncChanged = true;
   if (local){
     if (!chars.size){ const id = uid(); chars.set(id, blankChar()); push = true; }
     lsWrite(); renderSelect();
@@ -5244,11 +5253,16 @@ async function gistSync(){
     if (!fresh){
       let remote = null;
       try { remote = await readGist(); } catch(e){ if (e.status === 404){ SYNC.gistId = ""; syncSave(); throw e; } throw e; }
-      conflicts = [];
-      if (mergeRemote(remote || {})) await gh("/gists/" + SYNC.gistId, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: syncPayload() } } }) });
+      conflicts = []; syncChanged = false;
+      if (remote && remote.notModified){
+        /* il Gist non è cambiato: invio solo se qui ci sono modifiche nuove */
+        const localNew = Array.from(chars.entries()).some(([id, c]) => bases[id] == null || num(c.updatedAt) > bases[id]) || Object.keys(bases).some(id => !chars.has(id)) || themeAt > syncThemeAt;
+        if (localNew){ gistEtag = ""; remote = await readGist(); }
+      }
+      if (remote && !remote.notModified && mergeRemote(remote || {})){ gistEtag = ""; await gh("/gists/" + SYNC.gistId, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: syncPayload() } } }) }); }
       if (conflicts.length){ cfSkip.clear(); toast("«" + conflicts.join("», «") + "» è stato modificato su due dispositivi: scegli quale versione tenere"); }
     }
-    markSynced();
+    markSynced(); syncThemeAt = themeAt;
     SYNC.last = Date.now(); SYNC.err = ""; syncSave();
     setStatus("Sincronizzato · " + hhmm());
   } catch(e){
@@ -5301,7 +5315,20 @@ function renderHistory(){
     <select id="histPick"><option value="">Scegli data e ora…</option>${opts}</select></label><div style="margin-top:.4rem">${body}</div>
     <p class="muted" style="font-size:.82rem;margin:.5rem 0 0">«Recupera» aggiunge una copia del personaggio com'era allora: la versione attuale non viene toccata.</p>`;
 }
-function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 2000 : ms); }
+async function refreshNow(){
+  const b = $("#btnRefresh"); if (b){ b.disabled = true; b.textContent = "⟳ Aggiorno…"; }
+  try { if (navigator.serviceWorker){ const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => {}); } } catch(e){}
+  if (syncOn()){
+    if (SYNC.busy){ for (let i = 0; i < 60 && SYNC.busy; i++) await new Promise(r => setTimeout(r, 100)); }
+    gistEtag = ""; await gistSync();
+    toast(SYNC.err ? SYNC.err : syncChanged ? "Scheda aggiornata con le ultime modifiche" : "Già aggiornata: nessuna modifica dagli altri dispositivi");
+    if (b){ b.disabled = false; b.textContent = "⟳ Aggiorna"; }
+  } else {
+    lsWrite(); location.reload();
+  }
+}
+document.addEventListener("click", e => { if (e.target.closest("#btnRefresh")) refreshNow(); });
+function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 600 : ms); }
 function refreshSyncInfo(){
   const el = $("#syncInfo"); if (!el) return;
   el.textContent = SYNC.err || (SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…");
@@ -5351,7 +5378,7 @@ document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target &&
 document.addEventListener("change", e => { if (e.target && e.target.id === "histPick"){ if (e.target.value) openRevision(e.target.value); else { hist.open = ""; renderHistory(); } } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") gistKick(300); else if (syncOn()) gistSync(); });
 window.addEventListener("online", () => gistKick(300));
-setInterval(() => { if (document.visibilityState === "visible") gistSync(); }, 30000);
+setInterval(() => { if (document.visibilityState === "visible" && !SYNC.busy) gistSync(); }, 8000);
 /* ---------- avvio e sincronizzazione ---------- */
 let synced = false, started = false, loadTimer = 0;
 
