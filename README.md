@@ -1,6 +1,6 @@
 # Scheda D&D: web app
 
-## 👉 [Apri l'app](https://manicpeach492.github.io/scheda-dnd/)
+## 👉 [Apri l'app](https://jek492.github.io/scheda-dnd/)
 
 Indirizzo: **https://manicpeach492.github.io/scheda-dnd/**
 
