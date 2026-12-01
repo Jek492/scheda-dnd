@@ -90,6 +90,12 @@ input[type=checkbox]{width:1.15rem; height:1.15rem; accent-color:var(--accent)}
 }
 .who{display:flex; flex-wrap:wrap; gap:.25rem .75rem; align-items:baseline; justify-content:space-between}
 .who h1{font-size:1.45rem}
+.whoname{display:flex; align-items:center; gap:.65rem; min-width:0}
+.avatar{flex:none; width:52px; height:52px; border-radius:50%; padding:0; overflow:hidden; border:2px solid var(--line); background:var(--surface2); color:var(--muted); font-family:var(--f-display); font-size:1.4rem; display:grid; place-items:center; cursor:pointer}
+.avatar img{width:100%; height:100%; object-fit:cover; display:block}
+.avatar:hover{border-color:var(--accent)}
+.avatar.big{width:96px; height:96px; font-size:2.4rem}
+.photorow{display:flex; align-items:center; gap:.9rem; flex-wrap:wrap; margin:.2rem 0 .8rem}
 .hpline{display:grid; gap:.6rem; grid-template-columns:minmax(0,1fr)}
 .statrow{display:grid; gap:.4rem; grid-template-columns:repeat(5,minmax(0,1fr))}
 .statrow .stat{padding:.35rem .2rem; display:flex; flex-direction:column; justify-content:space-between; align-items:center}
@@ -120,7 +126,18 @@ input[type=checkbox]{width:1.15rem; height:1.15rem; accent-color:var(--accent)}
 /* pannelli e griglie */
 .pane{display:grid; gap:1rem; grid-template-columns:minmax(0,1fr)}
 .pane>*{grid-column:1/-1; min-width:0}
-@media (min-width:520px){ .pane{grid-template-columns:repeat(2,minmax(0,1fr))} .pane>.cc.half{grid-column:span 1} }
+.pane{container-type:inline-size}
+@media (min-width:520px){
+  .pane{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .pane>.cc.half,.pane>.cc.sz13,.pane>.cc.sz23{grid-column:span 3}
+}
+@container (min-width:700px){
+  .pane>.cc.sz13{grid-column:span 2}
+  .pane>.cc.sz23{grid-column:span 4}
+}
+.szgrp{display:inline-flex; gap:0; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+.szgrp .btn{border:none; border-radius:0; min-width:2.6rem; border-right:1px solid var(--line)}
+.szgrp .btn:last-child{border-right:none}
 .mvbar .btn[aria-pressed="true"]{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
 .cols{display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); align-items:start}
 .card{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:.9rem; min-width:0}
@@ -250,6 +267,12 @@ details summary{cursor:pointer; color:var(--accent); font-size:.85rem; margin-to
 .swatches{display:flex; flex-wrap:wrap; gap:.5rem}
 .sw{width:42px; height:42px; border-radius:50%; border:3px solid var(--surface); box-shadow:0 0 0 1px var(--line); padding:0}
 .sw[aria-pressed="true"]{box-shadow:0 0 0 3px var(--accent)}
+.swbox{position:relative; display:flex; flex-direction:column; align-items:center; gap:.25rem; width:72px}
+.swbox .swname{font-size:.7rem; color:var(--muted); text-align:center; line-height:1.15; max-width:72px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere}
+.sw.mine{border-radius:12px; display:grid; place-items:center; color:#fff; font-size:.95rem; text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.swdel{position:absolute; top:-6px; right:4px; width:24px; height:24px; border-radius:50%; padding:0; border:1px solid var(--line); background:var(--surface); color:var(--danger); font-size:.8rem; line-height:1; display:grid; place-items:center}
+body.touch .swdel{width:30px; height:30px; top:-8px; right:0}
+.swatches.manage .sw{opacity:.8}
 @media (max-width:520px){
   .coins{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -310,6 +333,8 @@ body.tab-l #side{
 body.tab-l #side .vitals{margin:0; gap:.85rem}
 body.tab-l #side .who{flex-direction:column; align-items:flex-start; gap:.15rem}
 body.tab-l #side .who h1{font-size:1.6rem}
+body.tab-l #side .avatar{width:72px; height:72px; font-size:2rem}
+body.touch .avatar{width:56px; height:56px}
 body.tab-l #side .hpnums .cur{font-size:2.4rem}
 body.tab-l #side .hpnums input{font-family:var(--f-display); font-size:1.5rem; width:5.2rem}
 body.tab-l #side .bar{height:12px; border-radius:6px}
@@ -3362,20 +3387,20 @@ function arcanumLevels(c){
   return [[6, 11], [7, 13], [8, 15], [9, 17]].filter(x => wl >= x[1]).map(x => x[0]);
 }
 
-/* ---------- armature: [nome, tipo, CA base, nota] ---------- */
+/* ---------- armature: [nome, tipo, CA base, nota, peso kg] ---------- */
 const ARMORS = [
-  ["Armatura imbottita","light",11,"Svantaggio a Furtività"],
-  ["Armatura di cuoio","light",11,""],
-  ["Armatura di cuoio borchiato","light",12,""],
-  ["Armatura di pelle","medium",12,""],
-  ["Camicia di maglia","medium",13,""],
-  ["Armatura a scaglie","medium",14,"Svantaggio a Furtività"],
-  ["Corazza","medium",14,""],
-  ["Mezza armatura","medium",15,"Svantaggio a Furtività"],
-  ["Cotta d'anelli","heavy",14,"Svantaggio a Furtività"],
-  ["Cotta di maglia","heavy",16,"Forza 13, svantaggio a Furtività"],
-  ["Armatura a strisce","heavy",17,"Forza 15, svantaggio a Furtività"],
-  ["Armatura completa","heavy",18,"Forza 15, svantaggio a Furtività"]
+  ["Armatura imbottita","light",11,"Svantaggio a Furtività",4],
+  ["Armatura di cuoio","light",11,"",5],
+  ["Armatura di cuoio borchiato","light",12,"",6.5],
+  ["Armatura di pelle","medium",12,"",6],
+  ["Camicia di maglia","medium",13,"",10],
+  ["Armatura a scaglie","medium",14,"Svantaggio a Furtività",22.5],
+  ["Corazza","medium",14,"",10],
+  ["Mezza armatura","medium",15,"Svantaggio a Furtività",20],
+  ["Cotta d'anelli","heavy",14,"Svantaggio a Furtività",20],
+  ["Cotta di maglia","heavy",16,"Forza 13, svantaggio a Furtività",27.5],
+  ["Armatura a strisce","heavy",17,"Forza 15, svantaggio a Furtività",30],
+  ["Armatura completa","heavy",18,"Forza 15, svantaggio a Furtività",32.5]
 ];
 const ARMOR_TYPES = { none: "Nessuna armatura", light: "Leggera (CA + Des)", medium: "Media (CA + Des, max +2)", heavy: "Pesante (solo CA)" };
 /* dati estratti da DD Next Generator V3.1 / V2.0 (ita) */
@@ -3512,7 +3537,10 @@ function normalize(raw){
   if (!c.arcanum || typeof c.arcanum !== "object") c.arcanum = {};
   c.customRes.forEach(x => { if (!x.id) x.id = uid(); });
   c.armor = Object.assign({ name: "", type: "none", base: 10, magic: 0 }, r.armor || {});
-  c.shield = Object.assign({ on: 0, bonus: 2, magic: 0 }, r.shield || {});
+  if (c.armor.weight == null){ const ka = ARMORS.find(x => x[0] === c.armor.name && x[1] === c.armor.type); c.armor.weight = ka ? ka[4] : 0; }
+  c.shield = Object.assign({ on: 0, bonus: 2, magic: 0, weight: 3 }, r.shield || {});
+  c.attacks.forEach(a => { if (a.weight == null) a.weight = 0; });
+  if (typeof c.photo !== "string" || !/^data:image\//.test(c.photo)) c.photo = "";
   if (r.acManual === undefined) c.acManual = r.armor === undefined && r.ac !== undefined;
   ["attacks","inventory","log","feats"].forEach(k => c[k].forEach(it => { if (!it.id) it.id = uid(); }));
   c.spells.forEach(s => {
@@ -3546,7 +3574,7 @@ let myRevs = new Set();
 const dirty = new Set();
 let saving = false, saveTimer = 0;
 let settingsDirty = false, lastSavedAt = 0, dlAvail = false;
-const defaultTheme = () => ({ mode: "system", preset: "default", custom: "#2b5f73", light: {}, dark: {}, zoom: 1, names: {}, layout: {}, half: {}, collapsed: [], tabOrder: ["combat","skills","spells","notes"] });
+const defaultTheme = () => ({ mode: "system", preset: "default", custom: "#2b5f73", light: {}, dark: {}, zoom: 1, names: {}, layout: {}, half: {}, collapsed: [], tabOrder: ["combat","skills","spells","notes"], saved: [], hiddenPresets: [] });
 let theme = defaultTheme();
 const TAB_LABELS = { combat: "Combattimento", skills: "Personaggio", spells: "Incantesimi", notes: "Sessione e note", settings: "Impostazioni" };
 const tabLabel = n => (theme.names && theme.names["tab:" + n]) || TAB_LABELS[n];
@@ -3644,7 +3672,7 @@ function renderVitals(){
   const tog = (p, label, on) => `<label class="tog"><input type="checkbox" data-p="${p}" ${on ? "checked" : ""}><span>${label}</span></label>`;
   v.innerHTML = `
     <div class="who">
-      <h1 id="vName">${esc(C.name || "Senza nome")}</h1>
+      <div class="whoname">${avatarBtn("")}<h1 id="vName">${esc(C.name || "Senza nome")}</h1></div>
       <span class="muted" id="vSub"></span>
     </div>
     <div class="toggles" role="group" aria-label="Stati attivi">
@@ -3736,7 +3764,9 @@ function calc(key){
     case "spdc": return String(8 + pb + mod(C.abilities[C.spellAbility]) + num(C.spellBonus));
     case "spatk": return sgn(pb + mod(C.abilities[C.spellAbility]) + num(C.spellBonus));
     case "clvl": return String(casterLevel());
-    case "weight": { const t = C.inventory.reduce((s, i) => s + num(i.qty) * num(i.weight), 0); return (Math.round(t * 100) / 100).toLocaleString("it-IT"); }
+    case "weight": return kgFmt(weightParts().tot);
+    case "wweap": return kgFmt(weightParts().weap);
+    case "wbreak": { const w = weightParts(); return `oggetti ${kgFmt(w.inv)} + armi ${kgFmt(w.weap)} + armatura e scudo ${kgFmt(w.arm)}`; }
     case "cap": return String(num(C.abilities.str, 10) * 7);
     case "gold": {
       const c = C.coins; const t = num(c.cp) / 100 + num(c.sp) / 10 + num(c.ep) / 2 + num(c.gp) + num(c.pp) * 10;
@@ -3744,6 +3774,39 @@ function calc(key){
     }
   }
   return "";
+}
+const initialOf = c => (String((c && c.name) || "").trim()[0] || "?").toUpperCase();
+function avatarBtn(cls){
+  return `<button type="button" class="avatar ${cls}" data-act="photo" aria-label="${C.photo ? "Cambia la foto del personaggio" : "Aggiungi una foto del personaggio"}" title="Foto del personaggio">${C.photo ? `<img src="${C.photo}" alt="">` : `<span class="avinit">${esc(initialOf(C))}</span>`}</button>`;
+}
+function pickPhoto(){
+  let inp = $("#photoFile");
+  if (!inp){ inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.id = "photoFile"; inp.hidden = true; document.body.appendChild(inp); inp.addEventListener("change", () => { const f = inp.files && inp.files[0]; inp.value = ""; if (f) loadPhoto(f); }); }
+  inp.click();
+}
+function loadPhoto(f){
+  if (!/^image\//.test(f.type || "") && !/\.(jpe?g|png|gif|webp|heic|heif)$/i.test(f.name || "")){ toast("Scegli un'immagine"); return; }
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    try {
+      const S = 320, w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h);
+      const cv = document.createElement("canvas"); cv.width = S; cv.height = S;
+      const g = cv.getContext("2d"); g.imageSmoothingQuality = "high";
+      g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, S, S);
+      let d = cv.toDataURL("image/jpeg", 0.82); if (d.length > 90000) d = cv.toDataURL("image/jpeg", 0.65);
+      C.photo = d; markDirty(); renderVitals(); renderPane("skills"); derive(); toast("Foto aggiornata");
+    } catch(e){ toast("Non riesco a leggere questa immagine"); }
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("Formato immagine non supportato: prova con JPG o PNG"); };
+  img.src = url;
+}
+const kgFmt = n => (Math.round(n * 100) / 100).toLocaleString("it-IT");
+function weightParts(){
+  const inv = C.inventory.reduce((s, i) => s + num(i.qty) * num(i.weight), 0);
+  const weap = C.attacks.reduce((s, a) => s + num(a.weight), 0);
+  const arm = (C.armor && C.armor.type !== "none" ? num(C.armor.weight) : 0) + (C.shield && C.shield.on ? num(C.shield.weight, 3) : 0);
+  return { inv, weap, arm, tot: inv + weap + arm };
 }
 function derive(){
   if (!C) return;
@@ -3758,6 +3821,7 @@ function derive(){
   const tc = $("#tempChip"); if (tc) tc.textContent = num(C.hp.temp) > 0 ? "+" + num(C.hp.temp) + " temp." : "";
   const death = $("#deathBox"); if (death) death.classList.toggle("off", num(C.hp.cur) > 0);
   const nm = $("#vName"); if (nm) nm.textContent = C.name || "Senza nome";
+  $$(".avinit").forEach(el => { el.textContent = initialOf(C); });
   const sb = $("#vSub"); if (sb) sb.innerHTML = `${esc(vSubText())} · Bonus competenza <b class="num">${calc("pb")}</b>`;
   const opt = $(`#charSelect option[value="${curId}"]`); if (opt) opt.textContent = C.name || "Senza nome";
 }
@@ -3845,12 +3909,13 @@ function refreshRest(){
 function paneCombat(){
   const cond = CONDITIONS.map(n => `<button type="button" class="chip" data-act="cond" data-v="${esc(n)}" aria-pressed="${C.conditions.includes(n)}">${esc(n)}</button>`).join("");
   const pips = (n, kind) => [0,1,2].map(i => `<button type="button" class="pip${kind === "f" ? " fail" : ""}${i < n ? "" : " used"}" data-act="death" data-k="${kind}" data-i="${i}" aria-label="${kind === "s" ? "Successo" : "Fallimento"} ${i + 1}" aria-pressed="${i < n}"></button>`).join("");
-  const colsA = "minmax(0,1.4fr) 4rem minmax(0,1.6fr) auto";
+  const colsA = "minmax(0,1.4fr) 4rem minmax(0,1.6fr) 4.2rem auto";
   const att = C.attacks.map((a, i) => `
     <div class="tr" style="--cols:${colsA}">
       <input type="text" data-p="attacks.${i}.name" value="${esc(a.name)}" aria-label="Nome attacco">
       <input type="number" data-p="attacks.${i}.bonus" value="${num(a.bonus)}" aria-label="Bonus al tiro per colpire">
       <input type="text" data-p="attacks.${i}.dmg" value="${esc(a.dmg)}" aria-label="Danno">
+      <input type="number" data-p="attacks.${i}.weight" value="${num(a.weight)}" min="0" step="0.1" inputmode="decimal" aria-label="Peso in chilogrammi">
       <button type="button" class="btn small ghost" data-act="del" data-list="attacks" data-i="${i}" aria-label="Rimuovi attacco">✕</button>
     </div>`).join("");
   return `
@@ -3866,7 +3931,8 @@ function paneCombat(){
     <div class="head"><h2>Attacchi</h2><button class="btn small" type="button" data-act="add" data-list="attacks">Aggiungi attacco</button></div>
     <div class="row" style="margin:.2rem 0 .6rem"><select id="weaponPick" aria-label="Aggiungi un'arma dall'elenco" style="max-width:100%">${weaponOptions()}</select></div>
     ${C.attacks.length ? `<div class="scroll-x"><div class="tbl">
-      <div class="tr th" style="--cols:${colsA}"><span>Arma o incantesimo</span><span>Bonus</span><span>Danno</span><span></span></div>${att}</div></div>` : `<div class="empty">Nessun attacco. Aggiungine uno per averlo sotto mano in combattimento.</div>`}
+      <div class="tr th" style="--cols:${colsA}"><span>Arma o incantesimo</span><span>Bonus</span><span>Danno</span><span>Kg</span><span></span></div>${att}</div></div>
+      <p class="muted" style="margin:.6rem 0 0;font-size:.85rem">Peso delle armi: <b class="num" data-d="wweap"></b> kg · Totale trasportato: <b class="num" data-d="weight"></b> kg. Lascia 0 per incantesimi e armi già contate nell'inventario.</p>` : `<div class="empty">Nessun attacco. Aggiungine uno per averlo sotto mano in combattimento.</div>`}
   </div>
   ${maneuverCard()}
   <div class="card">
@@ -3912,6 +3978,9 @@ function paneSkills(){
   return `
   <div class="card">
     <h2>Personaggio</h2>
+    <div class="photorow">${avatarBtn("big")}
+      <div class="row" style="flex-wrap:wrap"><button class="btn small" type="button" data-act="photo">${C.photo ? "Cambia foto" : "Carica una foto"}</button>${C.photo ? `<button class="btn small ghost" type="button" data-act="photodel">Rimuovi foto</button>` : ""}</div>
+      <span class="muted" style="font-size:.82rem;flex-basis:100%">Tocca la foto (qui o in alto) per cambiarla. Viene ritagliata a quadrato e rimpicciolita, così resta leggera da sincronizzare.</span></div>
     <div class="fields" style="margin-top:.6rem">
       ${fld("Nome", "name", C.name)}
       ${choice("Razza", "race", RACE_NAMES, C.race, C.raceCustom)}
@@ -4117,14 +4186,14 @@ function armorCard(){
         ${ARMORS.map(x => `<option value="${esc(x[0])}"${a.name === x[0] && a.type === x[1] ? " selected" : ""}>${esc(x[0])} (CA ${x[2]})</option>`).join("")}
         <option value="__custom"${custom ? " selected" : ""}>Altra armatura…</option></select>
         ${known && known[3] ? `<span class="muted" style="font-size:.82rem">${esc(known[3])}</span>` : ""}</label>
-      ${a.type !== "none" ? fld("Bonus magico", "armor.magic", a.magic, "number") : ""}
+      ${a.type !== "none" ? fld("Bonus magico", "armor.magic", a.magic, "number") + fld("Peso (kg)", "armor.weight", num(a.weight), "number", 'min="0" step="0.5" inputmode="decimal"') : ""}
       ${custom ? `${fld("Nome", "armor.name", a.name)}
         <label class="field"><span class="label">Tipo</span><select data-p="armor.type">${Object.keys(ARMOR_TYPES).filter(k => k !== "none").map(k => `<option value="${k}"${a.type === k ? " selected" : ""}>${ARMOR_TYPES[k]}</option>`).join("")}</select></label>
         ${fld("CA base", "armor.base", a.base, "number", 'min="0"')}` : ""}
     </div>
     <div class="fields" style="margin-top:.75rem">
       <div class="field"><span class="label">Scudo</span><label class="row"><input type="checkbox" data-p="shield.on" ${sh.on ? "checked" : ""}> Imbracciato</label></div>
-      ${fld("Bonus scudo", "shield.bonus", sh.bonus, "number")}${fld("Bonus magico scudo", "shield.magic", sh.magic, "number")}
+      ${fld("Bonus scudo", "shield.bonus", sh.bonus, "number")}${fld("Bonus magico scudo", "shield.magic", sh.magic, "number")}${fld("Peso scudo (kg)", "shield.weight", num(sh.weight, 3), "number", 'min="0" step="0.5" inputmode="decimal"')}
       ${fld("Altri bonus alla CA", "acBonus", C.acBonus, "number")}
     </div>
     <div class="row" style="margin-top:.75rem;flex-wrap:wrap">
@@ -4148,7 +4217,7 @@ function invCard(){
     <div class="row" style="margin:.2rem 0 .6rem;flex-wrap:wrap"><select id="goodPick" aria-label="Aggiungi un oggetto dall'elenco">${goodOptions()}</select><select id="packPick" aria-label="Aggiungi un pacchetto">${packOptions()}</select></div>
     ${C.inventory.length ? `<div class="scroll-x"><div class="tbl">
       <div class="tr th" style="--cols:${colsI}"><span>In uso</span><span>Oggetto</span><span>Qtà</span><span>Peso kg</span><span></span></div>${inv}</div></div>` : `<div class="empty">Lo zaino è vuoto.</div>`}
-    <p class="muted" style="margin:.75rem 0 0;font-size:.88rem">Peso trasportato: <b class="num" data-d="weight"></b> kg · Capacità indicativa (Forza × 7): <b class="num" data-d="cap"></b> kg</p>
+    <p class="muted" style="margin:.75rem 0 0;font-size:.88rem">Peso trasportato: <b class="num" data-d="weight"></b> kg (<span data-d="wbreak"></span>) · Capacità indicativa (Forza × 7): <b class="num" data-d="cap"></b> kg</p>
   </div>`;
 }
 function coinsCard(){
@@ -4212,7 +4281,7 @@ function enhanceCards(root){
     x.h.insertBefore(b, x.h.firstChild);
     if (el.classList.contains("card") && pane && pane.id !== "pane-settings" && !el.parentNode.closest(".card")){
       const mv = document.createElement("div"); mv.className = "mvbar";
-      mv.innerHTML = `<button type="button" class="btn small" data-act="cardhalf" aria-pressed="false" title="Affianca a un'altra sezione (da schermi larghi)">◧ Metà larghezza</button><button type="button" class="btn small" data-act="cardmove" data-dir="-1" aria-label="Sposta su">▲ Su</button><button type="button" class="btn small" data-act="cardmove" data-dir="1" aria-label="Sposta giù">▼ Giù</button>
+      mv.innerHTML = `<span class="szgrp" role="group" aria-label="Larghezza della sezione">${SIZES.map(z => `<button type="button" class="btn small" data-act="cardsize" data-v="${z[0]}" aria-pressed="false" title="Larghezza: ${z[2]}">${z[1]}</button>`).join("")}</span><button type="button" class="btn small" data-act="cardmove" data-dir="-1" aria-label="Sposta su">▲ Su</button><button type="button" class="btn small" data-act="cardmove" data-dir="1" aria-label="Sposta giù">▼ Giù</button>
         <label>Sposta in <select data-mvto aria-label="Sposta in un'altra scheda">${movablePanes().map(n => `<option value="${n}"${"pane-" + n === pane.id ? " selected" : ""}>${esc(tabLabel(n))}</option>`).join("")}</select></label>`;
       el.insertBefore(mv, el.firstChild);
     }
@@ -4242,15 +4311,18 @@ function snapshotLayout(){
 function hasCrossMoves(){
   const L = theme.layout || {}; return Object.keys(L).some(n => (L[n] || []).some(id => homePane(id) !== n));
 }
+/* larghezza delle sezioni: intera, 2/3, metà, 1/3 (su schermi stretti 1/3 e 2/3 diventano metà) */
+const SIZES = [["full", "Intera", "intera"], ["2/3", "⅔", "due terzi"], ["1/2", "½", "metà"], ["1/3", "⅓", "un terzo"]];
+const sizeOf = id => { const v = (theme.half || {})[id]; return v === "1/3" || v === "2/3" ? v : v ? "1/2" : "full"; };
 function applyHalf(){
-  const H = theme.half || {};
   movablePanes().forEach(n => topCards($("#pane-" + n)).forEach(el => {
-    const on = !!H[el.dataset.cc]; el.classList.toggle("half", on);
-    const b = $(":scope>.mvbar [data-act=cardhalf]", el); if (b){ b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "◧ Metà larghezza ✓" : "◧ Metà larghezza"; }
+    const z = sizeOf(el.dataset.cc);
+    el.classList.toggle("half", z === "1/2"); el.classList.toggle("sz13", z === "1/3"); el.classList.toggle("sz23", z === "2/3");
+    $$(":scope>.mvbar [data-act=cardsize]", el).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === z)));
   }));
 }
-function toggleHalf(id){
-  const H = Object.assign({}, theme.half); if (H[id]) delete H[id]; else H[id] = 1;
+function setCardSize(id, z){
+  const H = Object.assign({}, theme.half); if (z === "full") delete H[id]; else H[id] = z === "1/2" ? 1 : z;
   const L = snapshotLayout(); setTheme({ half: H, layout: L }, false); applyLayout();
 }
 function applyLayout(){
@@ -4387,7 +4459,7 @@ function addWeapon(i){
   const sm = mod(C.abilities.str), dm = mod(C.abilities.dex);
   const m = w.fin ? Math.max(sm, dm) : (w.ranged ? dm : sm);
   const dmg = w.dmg === "-" ? "" : `${w.dmg}${m ? sgn(m).replace("−", "-") : ""} ${w.type.toLowerCase()}`.trim();
-  C.attacks.push({ id: uid(), name: w.n, bonus: m + profBonus(C.level), dmg });
+  C.attacks.push({ id: uid(), name: w.n, bonus: m + profBonus(C.level), dmg, weight: num(w.kg) });
   renderPane("combat"); markDirty(); toast(`${w.n} aggiunta (bonus ${sgn(m + profBonus(C.level))}: modificabile)`);
 }
 function addGood(i){
@@ -4615,7 +4687,7 @@ function onClick(e){
     case "catmore": { cat.max += 30; renderCatalog(); return; }
     case "add": {
       const l = t.dataset.list;
-      if (l === "attacks"){ C.attacks.push({ id: uid(), name: "", bonus: 0, dmg: "" }); renderPane("combat"); }
+      if (l === "attacks"){ C.attacks.push({ id: uid(), name: "", bonus: 0, dmg: "", weight: 0 }); renderPane("combat"); }
       if (l === "inventory"){ C.inventory.push({ id: uid(), name: "", qty: 1, weight: 0, eq: false }); renderPane("skills"); }
       if (l === "customRes"){ C.customRes.push({ id: uid(), name: "", max: 1, rest: "lungo" }); renderPane("skills"); }
       if (l === "log"){ C.log.unshift({ id: uid(), date: todayStr(), text: "" }); renderPane("notes"); }
@@ -4629,14 +4701,21 @@ function onClick(e){
     case "applyrace": { applyRace(); return; }
     case "applybg": { applyBg(); return; }
     case "addfeatcustom": { C.feats.push({ id: uid(), name: "", d: "" }); renderPane("skills"); markDirty(); return; }
-    case "layouttoggle": { layoutEdit = !layoutEdit; document.body.classList.toggle("layedit", layoutEdit); renderTabs(); if (activeTab === "settings") renderPane("settings"); if (layoutEdit) toast("Ogni sezione ha Su, Giù e «Sposta in» per cambiare posto o scheda"); return; }
+    case "layouttoggle": { layoutEdit = !layoutEdit; document.body.classList.toggle("layedit", layoutEdit); renderTabs(); if (activeTab === "settings") renderPane("settings"); if (layoutEdit) toast("Ogni sezione ha larghezza, Su, Giù e «Sposta in»"); return; }
     case "cardmove": { const el = t.closest(".cc"); if (el) moveCard(el.dataset.cc, num(t.dataset.dir)); return; }
-    case "cardhalf": { const el = t.closest(".cc"); if (el) toggleHalf(el.dataset.cc); return; }
+    case "cardsize": { const el = t.closest(".cc"); if (el) setCardSize(el.dataset.cc, t.dataset.v); return; }
     case "layoutreset": { setTheme({ layout: {}, half: {} }, false); renderAll(); toast("Disposizione originale ripristinata"); return; }
     case "rmcat": {
       const r = SPELLDB[num(t.dataset.n)]; if (!r) return; const k = fold(r[0]);
       C.spells = C.spells.filter(x => fold(x.name) !== k); castOpen = null; renderPane("spells"); markDirty(); toast(`${r[0]} tolto dal libro`); return;
     }
+    case "photo": { pickPhoto(); return; }
+    case "thememanage": { themeManage = !themeManage; renderPane("settings"); return; }
+    case "themesave": { const i = $("#newThemeName"); saveThemeAs(i && i.value); return; }
+    case "themeapply": { applySavedTheme(t.dataset.id); return; }
+    case "themedel": { deleteThemeItem(t.dataset.kind, t.dataset.id); return; }
+    case "themeunhide": { setTheme({ hiddenPresets: [] }); toast("Temi predefiniti ripristinati"); return; }
+    case "photodel": { C.photo = ""; markDirty(); renderVitals(); renderPane("skills"); derive(); toast("Foto rimossa"); return; }
     case "preset": { setTheme({ preset: t.dataset.v }, false); return; }
     case "resetTheme": { setTheme({ mode: "system", preset: "default", light: {}, dark: {}, zoom: 1 }); toast("Colori e dimensione ripristinati"); return; }
     case "tokreset": { const m = isDarkNow() ? "dark" : "light", o = Object.assign({}, theme[m]); delete o[t.dataset.tok]; setTheme({ [m]: o }); return; }
@@ -4698,9 +4777,9 @@ function onAny(e){
   if (t.id === "rollMod"){ rollModVal = num(t.value); return; }
   if (t.id === "armorSel" && e.type === "change"){
     const v = t.value, mg = C.armor.magic;
-    if (v === "none") C.armor = { name: "", type: "none", base: 10, magic: mg };
-    else if (v === "__custom") C.armor = { name: "", type: C.armor.type === "none" ? "light" : C.armor.type, base: num(C.armor.base, 11), magic: mg };
-    else { const r = ARMORS.find(x => x[0] === v); C.armor = { name: r[0], type: r[1], base: r[2], magic: mg }; }
+    if (v === "none") C.armor = { name: "", type: "none", base: 10, magic: mg, weight: 0 };
+    else if (v === "__custom") C.armor = { name: "", type: C.armor.type === "none" ? "light" : C.armor.type, base: num(C.armor.base, 11), magic: mg, weight: num(C.armor.weight) };
+    else { const r = ARMORS.find(x => x[0] === v); C.armor = { name: r[0], type: r[1], base: r[2], magic: mg, weight: r[4] }; }
     renderPane("skills"); markDirty(); return;
   }
   if (e.type === "change" && t.id === "weaponPick" && t.value !== ""){ addWeapon(num(t.value)); return; }
@@ -4850,6 +4929,9 @@ function setTheme(part, rerender){
   if (rerender === false){ $$(".sw").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === theme.preset))); if (part.preset) refreshTokens(); }
   else if (activeTab === "settings") renderPane("settings");
 }
+/* su iPad le caselle di testo lungo non si trascinano dall'angolo: crescono da sole mentre scrivi */
+function growTA(el){ if (!document.body.classList.contains("touch")) return; el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
+["input", "focusin"].forEach(ev => document.addEventListener(ev, e => { if (e.target && e.target.tagName === "TEXTAREA") growTA(e.target); }, true));
 /* ---------- layout iPad: barra laterale in orizzontale, comandi grandi al tocco ---------- */
 const LS_DEVICE = "scheda-dnd5e-dispositivo";
 let deviceMode = (() => { try { return localStorage.getItem(LS_DEVICE) || "auto"; } catch(e){ return "auto"; } })();
@@ -4957,11 +5039,55 @@ function importFile(f){
 }
 
 /* ---------- pannello impostazioni ---------- */
-function paneSettings(){
-  const sw = PRESETS.map(p => {
+/* temi salvati dall'utente: tavolozza + colori singoli chiaro/scuro, sincronizzati con il resto dell'aspetto */
+let themeManage = false;
+const THEME_KEYS = ["preset", "custom", "light", "dark"];
+const themeSnap = t => JSON.stringify(THEME_KEYS.map(k => k === "light" || k === "dark" ? Object.keys(t[k] || {}).sort().map(x => [x, t[k][x]]) : t[k]));
+function savedThemeColor(st){
+  const dark = isDarkNow(), ov = (dark ? st.dark : st.light) || {};
+  if (ov["--accent"]) return ov["--accent"];
+  if (st.preset === "custom") return st.custom || "#2b5f73";
+  const p = PRESETS.find(x => x.id === st.preset); return p && p.h != null ? hsToHex(p.h, p.s, 36) : "#2b5f73";
+}
+function saveThemeAs(name){
+  name = String(name || "").trim().slice(0, 30); if (!name){ toast("Scrivi un nome per il tema"); return; }
+  const list = (Array.isArray(theme.saved) ? theme.saved : []).slice();
+  const st = { id: uid(), name, preset: theme.preset, custom: theme.custom, light: clone(theme.light || {}), dark: clone(theme.dark || {}) };
+  const i = list.findIndex(x => fold(x.name) === fold(name));
+  if (i >= 0){ st.id = list[i].id; list[i] = st; } else list.push(st);
+  setTheme({ saved: list }); toast(i >= 0 ? `Tema «${name}» aggiornato` : `Tema «${name}» salvato`);
+}
+function applySavedTheme(id){
+  const st = (theme.saved || []).find(x => x.id === id); if (!st) return;
+  setTheme({ preset: st.preset || "default", custom: st.custom || "#2b5f73", light: clone(st.light || {}), dark: clone(st.dark || {}) });
+  toast(`Tema «${st.name}» applicato`);
+}
+function deleteThemeItem(kind, id){
+  if (kind === "mine"){
+    const st = (theme.saved || []).find(x => x.id === id); if (!st) return;
+    if (!confirm(`Eliminare il tema «${st.name}»? I colori attuali restano come sono.`)) return;
+    setTheme({ saved: theme.saved.filter(x => x.id !== id) }); toast(`Tema «${st.name}» eliminato`);
+  } else {
+    const h = new Set(Array.isArray(theme.hiddenPresets) ? theme.hiddenPresets : []); h.add(id);
+    const p = PRESETS.find(x => x.id === id) || { name: "Personalizzato" };
+    setTheme({ hiddenPresets: Array.from(h) }); toast(`«${p.name}» nascosto. Puoi riaverlo con «Ripristina i temi nascosti».`);
+  }
+}
+function themeSwatches(){
+  const hid = new Set(Array.isArray(theme.hiddenPresets) ? theme.hiddenPresets : []), cur = themeSnap(theme);
+  const del = (kind, id, nm) => themeManage ? `<button type="button" class="swdel" data-act="themedel" data-kind="${kind}" data-id="${esc(id)}" aria-label="Elimina ${esc(nm)}" title="Elimina">✕</button>` : "";
+  const box = (inner, nm, d) => `<div class="swbox">${inner}<span class="swname">${esc(nm)}</span>${d}</div>`;
+  const mine = (Array.isArray(theme.saved) ? theme.saved : []).map(st => box(
+    `<button type="button" class="sw mine" data-act="themeapply" data-id="${esc(st.id)}" style="background:${esc(savedThemeColor(st))}" aria-label="Tema ${esc(st.name)}" title="${esc(st.name)}" aria-pressed="${themeSnap(st) === cur}">★</button>`, st.name, del("mine", st.id, st.name))).join("");
+  const built = PRESETS.filter(p => !hid.has(p.id)).map(p => {
     const bg = p.h == null ? "#2b5f73" : hsToHex(p.h, p.s, 36);
-    return `<button type="button" class="sw" data-act="preset" data-v="${p.id}" style="background:${bg}" aria-label="${esc(p.name)}" title="${esc(p.name)}" aria-pressed="${theme.preset === p.id}"></button>`;
-  }).join("") + `<button type="button" class="sw" data-act="preset" data-v="custom" style="background:${esc(theme.custom || "#2b5f73")}" aria-label="Colore personalizzato" title="Personalizzato" aria-pressed="${theme.preset === "custom"}"></button>`;
+    return box(`<button type="button" class="sw" data-act="preset" data-v="${p.id}" style="background:${bg}" aria-label="${esc(p.name)}" title="${esc(p.name)}" aria-pressed="${theme.preset === p.id}"></button>`, p.name, del("preset", p.id, p.name));
+  }).join("") + (hid.has("custom") ? "" : box(`<button type="button" class="sw" data-act="preset" data-v="custom" style="background:${esc(theme.custom || "#2b5f73")}" aria-label="Colore personalizzato" title="Personalizzato" aria-pressed="${theme.preset === "custom"}"></button>`, "Personalizzato", del("preset", "custom", "Personalizzato")));
+  return { mine, built, hidden: hid.size };
+}
+function paneSettings(){
+  const TS = themeSwatches();
+  const sw = (TS.mine ? `<div class="label" style="margin:0 0 .5rem;width:100%">I miei temi</div>` + TS.mine + `<div style="flex-basis:100%;height:.3rem"></div><div class="label" style="margin:0 0 .5rem;width:100%">Temi predefiniti</div>` : "") + TS.built;
   const order = tabOrder();
   const tabsCard = `<div class="card"><h2>Ordine delle schede</h2>
     <p class="muted" style="font-size:.85rem;margin:.4rem 0 .6rem">Sposta le schede come preferisci. Impostazioni resta sempre ultima.</p>
@@ -4981,7 +5107,7 @@ function paneSettings(){
     <p class="muted" style="font-size:.85rem;margin:.4rem 0 .6rem">Scrivi un nome per cambiarlo, lascia vuoto per tornare all'originale. Vale per schede, riquadri e gruppi di incantesimi.</p>
     ${namesHtml}<button class="btn small" type="button" data-act="namereset" style="margin-top:.8rem">Ripristina tutti i nomi</button></div>`;
   const layCard = `<div class="card"><h2>Disposizione delle sezioni</h2>
-    <p class="muted" style="font-size:.85rem;margin:.4rem 0 .6rem">Tocca «Sposta sezioni» in alto (accanto a Salva): ogni sezione mostra Su, Giù e «Sposta in» per cambiare posto o passare a un'altra scheda.</p>
+    <p class="muted" style="font-size:.85rem;margin:.4rem 0 .6rem">Tocca «Sposta sezioni» in alto (accanto a Salva): ogni sezione mostra la larghezza (Intera, ⅔, ½, ⅓), Su, Giù e «Sposta in» per cambiare posto o passare a un'altra scheda. Le sezioni strette si affiancano; su schermi piccoli ⅓ e ⅔ diventano metà.</p>
     <div class="row" style="flex-wrap:wrap"><button class="btn small primary" type="button" data-act="layouttoggle">${layoutEdit ? "✓ Fine spostamento" : "⇅ Sposta sezioni"}</button><button class="btn small" type="button" data-act="layoutreset">Ripristina la disposizione originale</button></div></div>`;
   /* colori */
   const dark = isDarkNow(), ov = (dark ? theme.dark : theme.light) || {};
@@ -5004,9 +5130,16 @@ function paneSettings(){
       <label class="field"><span class="label">Colore base personalizzato</span>
         <input type="color" id="customColor" value="${esc(theme.custom || "#2b5f73")}" style="width:100%;height:36px;padding:2px;background:var(--surface);border:1px solid var(--line);border-radius:6px"></label>
     </div>
-    <div class="label" style="margin-bottom:.4rem">Tavolozze</div>
-    <div class="swatches">${sw}</div>
-    <p class="muted" style="font-size:.85rem;margin:.75rem 0">La tavolozza tinge sfondi, bordi e pulsanti e si adatta al tema chiaro o scuro.</p>
+    <div class="head" style="margin-bottom:.5rem"><div class="label">Temi</div>
+      <button type="button" class="btn small${themeManage ? " primary" : ""}" data-act="thememanage" aria-pressed="${themeManage}">${themeManage ? "✓ Fine" : "Gestisci temi"}</button></div>
+    <div class="swatches${themeManage ? " manage" : ""}" style="row-gap:.8rem">${sw}</div>
+    ${themeManage ? `<p class="muted" style="font-size:.85rem;margin:.6rem 0 0">Tocca ✕ per eliminare un tema tuo o nascondere uno predefinito.</p>${TS.hidden ? `<button type="button" class="btn small" data-act="themeunhide" style="margin-top:.5rem">Ripristina i temi nascosti (${TS.hidden})</button>` : ""}` : ""}
+    <p class="muted" style="font-size:.85rem;margin:.75rem 0">La tavolozza tinge sfondi, bordi e pulsanti e si adatta al tema chiaro o scuro. Scegli una tavolozza, ritocca i colori qui sotto e salvala come tema tuo.</p>
+    <div class="row" style="flex-wrap:wrap;gap:.5rem;margin-bottom:.4rem">
+      <input type="text" id="newThemeName" maxlength="30" placeholder="Nome del nuovo tema" aria-label="Nome del nuovo tema" style="flex:1 1 12rem;min-width:0">
+      <button type="button" class="btn small primary" data-act="themesave">★ Salva come tema</button>
+    </div>
+    <p class="muted" style="font-size:.8rem;margin:0 0 .4rem">Salva la tavolozza e i colori singoli (chiaro e scuro). Con lo stesso nome aggiorni un tema esistente. I temi si sincronizzano sugli altri dispositivi.</p>
     <div class="label" style="margin:.9rem 0 .2rem">Colori singoli · tema ${dark ? "scuro" : "chiaro"}</div>
     <p class="muted" style="font-size:.85rem;margin:0 0 .5rem">Ritocca ogni colore a mano. Chiaro e scuro hanno scelte separate: cambia tema per modificare l'altro.</p>
     <div class="tokgrid">${toks}</div>
@@ -5066,6 +5199,7 @@ function cfRows(c){
   const txt = ["features", "traits", "ideals", "bonds", "flaws", "languages"].map(k => c[k] || "").join(" | ");
   return [
     ["Nome", cfName(c)],
+    ["Foto", c.photo ? "presente (" + Math.round(c.photo.length * 3 / 4 / 1024) + " KB)" : "nessuna"],
     ["Classe e livello", (classSummary(c) || "—") + " · liv. " + num(c.level, 1)],
     ["Razza e background", [c.race, c.subrace, c.background].filter(Boolean).join(" · ") || "—"],
     ["Punti ferita", `${num(c.hp && c.hp.cur)}/${num(c.hp && c.hp.max)}` + (num(c.hp && c.hp.temp) ? ` (+${num(c.hp.temp)} temp.)` : "")],
