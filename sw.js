@@ -1,5 +1,5 @@
 /* Service worker: l'app funziona anche offline. Cambia VERSION quando aggiorni i file. */
-const VERSION = "scheda-dnd-v7";
+const VERSION = "scheda-dnd-v8";
 const CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "fonts/inter.woff2", "fonts/marcellus.woff2"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -11,6 +11,7 @@ self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
   if (url.hostname === "api.github.com" || url.hostname.endsWith("githubusercontent.com")) return; /* sincronizzazione: sempre in rete */
+  if (url.origin === location.origin && url.pathname.includes("/sbrecia/")) return; /* l'app Sbrecia ha il suo service worker */
   if (req.mode === "navigate" || (url.origin === location.origin && url.pathname.endsWith(".html"))){
     /* pagina: prima la rete (così arrivano gli aggiornamenti), poi la copia salvata */
     e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VERSION).then(c => c.put("index.html", cp)); return r; })

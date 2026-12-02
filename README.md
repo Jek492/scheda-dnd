@@ -2,6 +2,10 @@
 
 ## 👉 [Apri l'app](https://jek492.github.io/scheda-dnd/)
 
+## ✨ [Apri Scheda DnD Sbrecia](https://jek492.github.io/scheda-dnd/sbrecia/) (nuova interfaccia)
+
+La versione 1 è salvata nel ramo `v1`.
+
 Indirizzo: **https://manicpeach492.github.io/scheda-dnd/**
 
 ## File
