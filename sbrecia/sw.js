@@ -1,5 +1,5 @@
 /* Service worker: l'app funziona anche offline. Cambia VERSION quando aggiorni i file. */
-const VERSION = "sbrecia-v1";
+const VERSION = "sbrecia-v2";
 const CORE = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

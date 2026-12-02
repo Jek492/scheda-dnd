@@ -461,7 +461,9 @@ body.sheet-open{overflow:hidden}
 .star{position:absolute; right:.1rem; top:50%; transform:translateY(-50%); width:52px; height:52px; display:grid; place-items:center; cursor:pointer; color:#f5c518; border-radius:50%}
 .star input{position:absolute; opacity:0; width:1px; height:1px}
 .star svg{width:40px; height:40px; fill:none; transition:fill .15s, transform .15s}
-.star:has(input:checked) svg{fill:#f5c518; transform:scale(1.06)}
+.herocard:has(#inspCb:checked) .star svg{fill:#f5c518; transform:scale(1.06)}
+.tog.insp:has(input:checked){background:#f5c518; color:#1a1400}
+.tog.insp:has(input:checked) input{accent-color:#1a1400}
 .star:has(input:focus-visible){outline:2px solid var(--accent)}
 .herotogs{display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.85rem}
 .herotogs .tog{font-size:.88rem; min-height:34px}
@@ -469,8 +471,9 @@ body.sheet-open{overflow:hidden}
 .tile{border-radius:18px; padding:.85rem .35rem .75rem; text-align:center; display:flex; flex-direction:column; align-items:center; gap:.2rem; min-width:0}
 .tile svg{width:24px; height:24px}
 .tile .tv{font-size:1.8rem; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; display:flex; align-items:baseline; justify-content:center; gap:.15rem; min-width:0; color:var(--ink)}
-.tile .tv input{width:2.4ch; min-width:0; background:transparent; border:none; padding:0; min-height:0; text-align:right; font:inherit; color:inherit}
-.tile .tv input.wide{width:2.6ch; text-align:center}
+.tile .tv input{width:100%; min-width:0; background:transparent; border:none; border-radius:10px; padding:0; margin:0; min-height:0; height:auto; line-height:1.15; text-align:center; font:inherit; color:inherit; -webkit-appearance:none; appearance:none; -moz-appearance:textfield}
+.tile .tv input::-webkit-inner-spin-button,.tile .tv input::-webkit-outer-spin-button,.hpnums input::-webkit-inner-spin-button,.hpnums input::-webkit-outer-spin-button{-webkit-appearance:none; margin:0}
+.tile .tv{width:100%}
 .tile .tv small{font-size:1.1rem; font-weight:600}
 .tile .tl{font-size:clamp(.72rem, 2.7vw, .88rem); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
 .tile.ac{background:var(--t-ac)} .tile.ac svg{color:var(--t-ac-i); fill:var(--t-ac-i)}
@@ -481,11 +484,11 @@ body.sheet-open{overflow:hidden}
 .hphead h2{display:flex; align-items:center; gap:.55rem; font-size:1.35rem}
 .hphead h2 svg{width:28px; height:28px; color:#ff3b30; fill:#ff3b30}
 .hpnums{display:flex; align-items:baseline; gap:.3rem; flex-wrap:nowrap}
-.hpnums input{background:transparent; border:none; padding:0; min-height:0; font-variant-numeric:tabular-nums; font-family:var(--f-display)}
-.hpnums input.hpcur{font-size:2.5rem; font-weight:700; width:3.3ch; text-align:right; color:var(--good); line-height:1}
+.hpnums input{background:transparent; border:none; padding:0; margin:0; min-height:0; -webkit-appearance:none; appearance:none; -moz-appearance:textfield; font-variant-numeric:tabular-nums; font-family:var(--f-display)}
+.hpnums input.hpcur{font-size:2.5rem; font-weight:700; width:3.6ch; text-align:right; color:var(--good); line-height:1}
 .hpnums input.hpcur[data-lv="mid"]{color:var(--warn)} .hpnums input.hpcur[data-lv="low"]{color:var(--danger)}
 .hpnums .sl{font-size:1.5rem; color:var(--muted)}
-.hpnums input.hpmax{font-size:1.5rem; width:3ch; color:var(--muted)}
+.hpnums input.hpmax{font-size:1.5rem; width:3.4ch; color:var(--muted)}
 .tempchip{font-size:.9rem; font-weight:600}
 .bar{height:12px; border-radius:6px; margin:.75rem 0 .9rem}
 .hpamt{display:flex; gap:.5rem; margin-bottom:.6rem}
@@ -543,7 +546,7 @@ body.touch .charrow .avatar{width:58px; height:58px}
 body.touch .avatar.big{width:96px; height:96px}
 body.touch .pip{width:30px; height:30px}
 .tile .tv input,body.touch .tile .tv input{font-size:inherit; min-height:0}
-body.touch .hpnums input.hpcur{font-size:2.5rem; min-height:0} body.touch .hpnums input.hpmax{font-size:1.5rem; min-height:0}
+body.touch .hpnums input.hpcur,body.tab-l #side .hpnums input.hpcur{font-size:2.5rem; min-height:0; width:3.6ch} body.touch .hpnums input.hpmax,body.tab-l #side .hpnums input.hpmax{font-size:1.5rem; min-height:0; width:3.4ch}
 </style>
 <div class="wrap">
   <header class="appbar" id="appbar">
@@ -3908,14 +3911,14 @@ function renderVitals(){
         ${avatarBtn("")}
         <div class="info"><h1 id="vName">${esc(C.name || "Senza nome")}</h1>
           <div class="l1" id="hL1">${esc(L[0])}</div><div class="l2" id="hL2">${esc(L[1])}</div><div class="l3" id="hL3">${esc(L[2])}</div></div>
-        <label class="star" title="Ispirazione eroica"><input type="checkbox" data-p="inspiration" ${C.inspiration ? "checked" : ""} aria-label="Ispirazione eroica">${IC.star}</label>
+        <label class="star" for="inspCb" title="Ispirazione eroica">${IC.star}</label>
       </div>
-      <div class="herotogs" role="group" aria-label="Stati attivi">${tog("concentration", "Concentrazione", C.concentration)}${tog("guidance", "Guida", C.guidance)}</div>
+      <div class="herotogs" role="group" aria-label="Stati attivi"><label class="tog insp"><input type="checkbox" id="inspCb" data-p="inspiration" ${C.inspiration ? "checked" : ""}><span>Ispirazione eroica</span></label>${tog("concentration", "Concentrazione", C.concentration)}${tog("guidance", "Guida", C.guidance)}</div>
     </div>
     <div class="tiles">
       <div class="tile ac">${IC.shield}<div class="tv">${C.acManual ? `<input type="number" class="wide" data-p="ac" value="${num(C.ac, 10)}" aria-label="Classe armatura" inputmode="numeric">` : `<span class="num" data-d="ac" title="${esc(acInfo().src)}"></span>`}</div><div class="tl">CA</div></div>
       <div class="tile in">${IC.bolt}<div class="tv"><span class="num" data-d="init">+0</span></div><div class="tl">Iniziativa</div></div>
-      <div class="tile sp">${IC.walk}<div class="tv"><input type="number" data-p="speed" value="${num(C.speed, 9)}" aria-label="Velocità in metri" step="1.5" inputmode="decimal"><small>m</small></div><div class="tl">Velocità</div></div>
+      <div class="tile sp">${IC.walk}<div class="tv"><input type="number" data-p="speed" value="${num(C.speed, 9)}" aria-label="Velocità in metri" step="1.5" inputmode="decimal"></div><div class="tl">Velocità (m)</div></div>
       <div class="tile pb">${IC.star}<div class="tv"><span class="num" data-d="pb">+2</span></div><div class="tl">Competenza</div></div>
     </div>
     <div class="card hpcard">
@@ -4053,7 +4056,6 @@ function derive(){
   }
   const acs = $("#acSrc"); if (acs) acs.textContent = acInfo().src;
   const tc = $("#tempChip"); if (tc) tc.textContent = num(C.hp.temp) > 0 ? "· " + num(C.hp.temp) : "";
-  $$(".tile .tv input").forEach(i => { i.style.width = (Math.max(1, String(i.value).length) + .4) + "ch"; });
   const hc = $("#hpCur"); if (hc) hc.dataset.lv = pct <= 25 ? "low" : pct <= 50 ? "mid" : "ok";
   { const L = heroLines(); ["hL1", "hL2", "hL3"].forEach((id, i) => { const el = $("#" + id); if (el) el.textContent = L[i]; }); }
   const death = $("#deathBox"); if (death) death.classList.toggle("off", num(C.hp.cur) > 0);
