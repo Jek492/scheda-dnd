@@ -3911,9 +3911,9 @@ function renderVitals(){
         ${avatarBtn("")}
         <div class="info"><h1 id="vName">${esc(C.name || "Senza nome")}</h1>
           <div class="l1" id="hL1">${esc(L[0])}</div><div class="l2" id="hL2">${esc(L[1])}</div><div class="l3" id="hL3">${esc(L[2])}</div></div>
-        <label class="star" for="inspCb" title="Ispirazione eroica">${IC.star}</label>
+        <label class="star" title="Ispirazione eroica"><input type="checkbox" id="inspCb" data-p="inspiration" ${C.inspiration ? "checked" : ""} aria-label="Ispirazione eroica">${IC.star}</label>
       </div>
-      <div class="herotogs" role="group" aria-label="Stati attivi"><label class="tog insp"><input type="checkbox" id="inspCb" data-p="inspiration" ${C.inspiration ? "checked" : ""}><span>Ispirazione eroica</span></label>${tog("concentration", "Concentrazione", C.concentration)}${tog("guidance", "Guida", C.guidance)}</div>
+      <div class="herotogs" role="group" aria-label="Stati attivi">${tog("concentration", "Concentrazione", C.concentration)}${tog("guidance", "Guida", C.guidance)}</div>
     </div>
     <div class="tiles">
       <div class="tile ac">${IC.shield}<div class="tv">${C.acManual ? `<input type="number" class="wide" data-p="ac" value="${num(C.ac, 10)}" aria-label="Classe armatura" inputmode="numeric">` : `<span class="num" data-d="ac" title="${esc(acInfo().src)}"></span>`}</div><div class="tl">CA</div></div>
