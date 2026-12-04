@@ -422,6 +422,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none
 .seg{display:inline-flex; background:var(--chip, rgba(127,127,127,.18)); border-radius:10px; padding:3px; gap:3px; margin-top:.3rem}
 .seg button{border:0; background:transparent; color:inherit; font:inherit; font-weight:600; padding:.45rem .9rem; border-radius:8px; cursor:pointer}
 .seg button.on{background:var(--accent); color:#fff}
+.mono{font-family:ui-monospace,Menlo,monospace; font-size:1.05em}
+#admBox .crow{flex-wrap:wrap; gap:.5rem}
 .warnbox{background:rgba(245,158,11,.15); border:1px solid rgba(245,158,11,.45); border-radius:10px; padding:.55rem .75rem; margin:.5rem 0}
 #btnConflict{height:44px; flex:none; white-space:nowrap}
 .appbar .pillgroup{flex:none}
@@ -5378,7 +5380,7 @@ function paneSettings(){
   const toks = TOKENS.map(t => `<div class="tokrow"><label><input type="color" data-tok="${t[0]}" value="${cssToHex(t[0])}" aria-label="${esc(t[1])}"><span>${t[1]}</span></label>
     <button type="button" class="btn small ghost tokreset" data-act="tokreset" data-tok="${t[0]}"${ov[t[0]] ? "" : " hidden"}>Ripristina</button></div>`).join("");
   return `
-  ${syncCard()}
+  ${syncCard()}${adminCard()}
   ${tabsCard}
   ${layCard}
   ${namesCard}
@@ -5837,6 +5839,64 @@ async function syncChangePass(){
     if (activeTab === "settings") renderPane("settings");
   } catch(e){ toast(e.status ? e.message : "Il server non risponde: riprova"); }
 }
+/* pannello amministratore: la password resta solo in memoria finché la pagina è aperta */
+const adm = { pass: "", users: null, busy: false, msg: "", open: false };
+async function adminCall(what, extra){
+  return authPost("admin/" + what, Object.assign({ admin: adm.pass }, extra || {}));
+}
+function fmtDay(t){ return t ? new Date(t).toLocaleDateString("it-IT", { day: "2-digit", month: "short", year: "numeric" }) : ""; }
+async function adminLoad(){
+  const inp = $("#admPass"); if (inp && inp.value) adm.pass = inp.value;
+  if (!adm.pass){ if (inp) inp.focus(); toast("Scrivi la password da amministratore"); return; }
+  adm.busy = true; adm.msg = "";
+  try { adm.users = await adminCall("users"); }
+  catch(e){ adm.users = null; if (e.status === 401 || e.status === 429) adm.pass = ""; toast(e.status ? e.message : "Il server non risponde"); }
+  adm.busy = false; renderAdmin();
+}
+async function adminReset(name){
+  if (!confirm("Reimpostare la password di «" + name + "»? Verrà scollegato da tutti i dispositivi e riceverà una password provvisoria.")) return;
+  try {
+    const j = await adminCall("reset", { name });
+    adm.msg = `<div class="warnbox" style="user-select:text">Nuova password di <b>${esc(j.name)}</b>: <b class="mono">${esc(j.password)}</b><br><span style="font-size:.85rem">Mandagliela: accede con questa e poi la cambia in Impostazioni → Cambia password.</span></div>`;
+    try { await navigator.clipboard.writeText(j.password); toast("Password provvisoria copiata"); } catch(e){}
+    adm.users = await adminCall("users");
+  } catch(e){ toast(e.status ? e.message : "Il server non risponde"); }
+  renderAdmin();
+}
+async function adminDelete(name){
+  if (!confirm("Eliminare il profilo «" + name + "» e TUTTE le sue schede dal server? Non si può annullare.")) return;
+  if (prompt("Per confermare scrivi il nome del profilo:") !== name){ toast("Eliminazione annullata"); return; }
+  try {
+    await adminCall("delete", { name });
+    adm.msg = `<p class="muted">Profilo «${esc(name)}» eliminato.</p>`;
+    adm.users = await adminCall("users");
+  } catch(e){ toast(e.status ? e.message : "Il server non risponde"); }
+  renderAdmin();
+}
+function adminInner(){
+  if (!adm.users) return `<p class="muted" style="font-size:.85rem;margin:.5rem 0">Per reimpostare la password di un amico che l'ha dimenticata, o eliminare un profilo.</p>
+    <div class="authform"><input type="password" id="admPass" placeholder="Password da amministratore" autocomplete="off" aria-label="Password da amministratore">
+    <button class="btn" type="button" data-adm="load"${adm.busy ? " disabled" : ""}>${adm.busy ? "Controllo…" : "Entra"}</button></div>`;
+  const rows = adm.users.map(u => `<div class="crow"><div class="cinfo"><b>${esc(u.name)}</b><div class="cmeta muted">dal ${esc(fmtDay(u.createdAt))} · ${u.sessions} dispositiv${u.sessions === 1 ? "o" : "i"}${u.locked ? " · bloccato per tentativi sbagliati" : ""}</div></div>
+    <div class="row" style="gap:.4rem;flex:none"><button class="btn small" type="button" data-adm="reset" data-name="${esc(u.name)}">Reimposta password</button><button class="btn small danger" type="button" data-adm="delete" data-name="${esc(u.name)}" aria-label="Elimina ${esc(u.name)}">Elimina</button></div></div>`).join("");
+  return `${adm.msg}<p class="muted" style="margin:.5rem 0">${adm.users.length} profil${adm.users.length === 1 ? "o" : "i"}</p>${rows || ""}
+    <div class="row" style="margin-top:.6rem"><button class="btn small" type="button" data-adm="load">Aggiorna</button><button class="btn small" type="button" data-adm="exit">Esci dal pannello</button></div>`;
+}
+function renderAdmin(){ const el = $("#admBox"); if (el) el.innerHTML = adminInner(); }
+function adminCard(){
+  if (window.claude || !API_OK) return "";
+  return `<div class="card"><details id="admDetails"${adm.open || adm.users ? " open" : ""}><summary><b>Amministratore</b></summary><div id="admBox">${adminInner()}</div></details></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-adm]"); if (!b) return;
+  const k = b.dataset.adm;
+  if (k === "load") adminLoad();
+  else if (k === "reset") adminReset(b.dataset.name);
+  else if (k === "delete") adminDelete(b.dataset.name);
+  else if (k === "exit"){ adm.pass = ""; adm.users = null; adm.msg = ""; renderAdmin(); }
+});
+document.addEventListener("toggle", e => { if (e.target && e.target.id === "admDetails") adm.open = e.target.open; }, true);
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "admPass"){ e.preventDefault(); adminLoad(); } });
 function syncCard(){
   if (window.claude) return "";
   const importBox = `<details style="margin-top:.9rem"><summary>Importa i personaggi dalla v1 (Gist di GitHub)</summary>

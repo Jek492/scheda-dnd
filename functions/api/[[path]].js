@@ -8,6 +8,10 @@
  * API profili (senza autenticazione):
  *   POST /api/register  ← { name, password, invite }  → { token, name }
  *   POST /api/login     ← { name, password }          → { token, name }
+ * API amministratore (secret ADMIN_CODE; la password va nel corpo come "admin"):
+ *   POST /api/admin/users   ← { admin }               → [{ name, createdAt, locked, sessions }]
+ *   POST /api/admin/reset   ← { admin, name }         → { name, password }  password provvisoria, chiude le sessioni
+ *   POST /api/admin/delete  ← { admin, name }         → { ok }  elimina profilo e schede
  * API con intestazione  Authorization: Bearer <token>:
  *   POST /api/logout                                  → chiude la sessione di questo dispositivo
  *   POST /api/password  ← { old, password }           → { token }  (chiude le sessioni degli altri dispositivi)
@@ -48,7 +52,8 @@ async function init(db){
     db.prepare("CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS history (id TEXT NOT NULL, rev INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, rev))"),
     db.prepare("CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, iter INTEGER NOT NULL, space TEXT NOT NULL, created_at INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_key TEXT NOT NULL, created_at INTEGER NOT NULL)")
+    db.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
   ]);
   ready = true;
 }
@@ -103,6 +108,54 @@ export async function onRequest({ request, env, params }){
     }
     if (u.fails) await db.prepare("UPDATE users SET fails = 0, lock_until = 0 WHERE key = ?").bind(key).run();
     return json({ token: await newSession(db, key), name: u.name });
+  }
+
+  /* ---------- amministratore ---------- */
+  if (path.startsWith("admin/") && method === "POST"){
+    const adminCode = String(env.ADMIN_CODE || "").trim();
+    if (!adminCode) return json({ error: "Pannello amministratore non attivo: manca il secret ADMIN_CODE." }, 403);
+    const b = await readJson(request); if (!b) return json({ error: "Dati non leggibili." }, 400);
+    const now = Date.now();
+    const lock = await db.prepare("SELECT v FROM meta WHERE k = 'admin_lock'").first();
+    if (lock && lock.v > now) return json({ error: `Troppi tentativi sbagliati: riprova tra ${Math.ceil((lock.v - now) / 60000)} minuti.` }, 429);
+    if (!sameText(await sha256(String(b.admin || "")), await sha256(adminCode))){
+      const f = await db.prepare("SELECT v FROM meta WHERE k = 'admin_fails'").first(), fails = (f ? f.v : 0) + 1;
+      await db.batch([
+        db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('admin_fails', ?)").bind(fails >= MAX_FAILS ? 0 : fails),
+        db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('admin_lock', ?)").bind(fails >= MAX_FAILS ? now + LOCK_MS : 0)
+      ]);
+      return json({ error: "Password da amministratore sbagliata." }, 401);
+    }
+    await db.prepare("DELETE FROM meta WHERE k = 'admin_fails'").run();
+    const what = path.slice(6);
+    if (what === "users"){
+      const r = await db.prepare("SELECT u.name, u.created_at, u.lock_until, (SELECT COUNT(*) FROM sessions s WHERE s.user_key = u.key) AS n FROM users u ORDER BY u.name COLLATE NOCASE").all();
+      return json((r.results || []).map(x => ({ name: x.name, createdAt: x.created_at, locked: x.lock_until > now, sessions: x.n })));
+    }
+    const key = nameKey(b.name);
+    const u = key ? await db.prepare("SELECT * FROM users WHERE key = ?").bind(key).first() : null;
+    if (!u) return json({ error: "Profilo non trovato." }, 404);
+    if (what === "reset"){
+      const W = ["drago", "luna", "zaino", "lupo", "ascia", "elfo", "runa", "torre", "fiume", "corvo", "spada", "mago", "stella", "orco", "gemma", "ponte", "bosco", "fuoco", "vento", "scudo"];
+      const pick = () => W[crypto.getRandomValues(new Uint32Array(1))[0] % W.length];
+      const password = pick() + "-" + pick() + "-" + (1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+      const salt = randHex(16), hash = await pbkdf2(password, salt, ITER);
+      await db.batch([
+        db.prepare("UPDATE users SET salt = ?, hash = ?, iter = ?, fails = 0, lock_until = 0 WHERE key = ?").bind(salt, hash, ITER, key),
+        db.prepare("DELETE FROM sessions WHERE user_key = ?").bind(key)
+      ]);
+      return json({ name: u.name, password });
+    }
+    if (what === "delete"){
+      await db.batch([
+        db.prepare("DELETE FROM sessions WHERE user_key = ?").bind(key),
+        db.prepare("DELETE FROM history WHERE id = ?").bind(u.space),
+        db.prepare("DELETE FROM spaces WHERE id = ?").bind(u.space),
+        db.prepare("DELETE FROM users WHERE key = ?").bind(key)
+      ]);
+      return json({ ok: true });
+    }
+    return json({ error: "Indirizzo sconosciuto." }, 404);
   }
 
   /* ---------- da qui serve una sessione ---------- */

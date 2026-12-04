@@ -63,4 +63,13 @@ Ognuno usa il suo profilo: ⚙ Impostazioni → Profilo e sincronizzazione → *
 - Le password sono salvate solo come hash (PBKDF2-SHA256, 100.000 iterazioni, sale casuale).
 - Dopo 5 password sbagliate il profilo si blocca per 15 minuti.
 - "Esci dal profilo" toglie le schede dal dispositivo, che restano sul server. "Cambia password" chiude le sessioni degli altri dispositivi.
-- Se qualcuno dimentica la password: per ora non c'è un recupero automatico, va reimpostata a mano nel database (tabella `users`).
+- Se qualcuno dimentica la password: reimpostala dal pannello amministratore (vedi sotto).
+
+## Pannello amministratore
+
+In fondo alle Impostazioni c'è **Amministratore**. Si apre con la password nel secret `ADMIN_CODE` del Worker. Dal pannello puoi:
+- vedere i profili;
+- **Reimposta password**: genera una password provvisoria e scollega il profilo da tutti i dispositivi;
+- **Elimina**: cancella il profilo e tutte le sue schede.
+
+Dopo 5 password da amministratore sbagliate il pannello si blocca per 15 minuti. La password resta solo in memoria finché la pagina è aperta.
