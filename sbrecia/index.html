@@ -1589,7 +1589,7 @@ function paneBeasts(){
     ${any ? `<h3 class="bsec">Catalogo SRD <span class="muted">${srd.length}</span></h3><div id="srdList">${shown.map(x => srdRow(x.r, x.i)).join("") || `<div class="empty">Nessuna creatura del catalogo corrisponde.</div>`}
       ${srd.length > shown.length ? `<button type="button" class="btn small" data-act="srdmore" style="margin-top:.5rem">Mostra tutte (${srd.length})</button>` : ""}</div>`
       : `<button type="button" class="btn small ghost" data-act="srdbrowse" style="margin-top:.6rem">Sfoglia il catalogo SRD (${SRD_BEASTS.length} creature)</button>`}
-    <p class="muted" style="font-size:.78rem;margin:.7rem 0 0">Le creature «dal SRD» riportano il testo della versione italiana del System Reference Document 5.1 (CC BY 4.0; attribuzione completa in Impostazioni › Fonti). Sono solo quelle in cui un giocatore può trasformarsi o trasformare, o che può evocare o creare: ogni scheda indica con quali privilegi o incantesimi.</p></div>`;
+    <p class="muted" style="font-size:.78rem;margin:.7rem 0 0">Le creature «dal SRD» riportano il testo della versione italiana del System Reference Document 5.1 (SRD 5.1 di Wizards of the Coast LLC, licenza CC BY 4.0). Sono solo quelle in cui un giocatore può trasformarsi o trasformare, o che può evocare o creare: ogni scheda indica con quali privilegi o incantesimi.</p></div>`;
 }
 /* elenco di forme collegato a un incantesimo, un talento o un gruppo (fp = percorso dell'oggetto nella scheda) */
 function formsBox(fp, forms, compact){
@@ -2855,10 +2855,7 @@ function paneSettings(){
     </div>
     <p class="muted" style="font-size:.85rem;margin:.75rem 0 0">Puoi chiudere l'app quando vuoi: ogni modifica viene salvata entro una frazione di secondo, e di nuovo quando lasci la pagina. «Salva ora» forza il salvataggio e controlla che l'archivio lo abbia ricevuto.</p>
   </div>
-  <div class="card"><h2>Fonti</h2>
-    <p class="muted" style="font-size:.85rem;margin:.4rem 0 0">Incantesimi, creature del bestiario, armi, armature ed equipaggiamento vengono dalla versione italiana del System Reference Document 5.1. Compatibile con la quinta edizione. Gli incantesimi segnati «non incluso nell'SRD» hanno solo un riassunto scritto per questa app.</p>
-    <p class="muted" style="font-size:.78rem;margin:.5rem 0 0">Questo lavoro include materiale del System Reference Document 5.1 (“SRD 5.1”) di Wizards of the Coast LLC disponibile al sito https://dnd.wizards.com/it/resources/systems-reference-document. L’SRD 5.1 è concesso in licenza sotto l’Attribuzione 4.0 Internazionale di Creative Commons disponibile al sito https://creativecommons.org/licenses/by/4.0/legalcode.it.</p>
-  </div>`;
+`;
 }
 
 /* salva subito quando la pagina viene nascosta o chiusa */
