@@ -55,3 +55,12 @@ Oggi Sbrecia è pubblicata come **Worker** chiamato `sbrecia`: i file dell'app s
 2. `CF_ACCOUNT=<id account> CF_DB=<id database> CF_TOKEN=<token API> bash deploy/upload.sh`
 
 Il codice `ACCESS_CODES` è un *secret* del Worker (Workers & Pages → sbrecia → Settings → Variables and Secrets). Non viene toccato dagli aggiornamenti.
+
+## Profili (nome e password)
+
+Ognuno usa il suo profilo: ⚙ Impostazioni → Profilo e sincronizzazione → **Crea profilo**, con nome, password (almeno 8 caratteri) e **codice invito**. I codici invito sono quelli in `ACCESS_CODES` e servono solo per creare il profilo. Ogni profilo vede e modifica solo le proprie schede.
+
+- Le password sono salvate solo come hash (PBKDF2-SHA256, 100.000 iterazioni, sale casuale).
+- Dopo 5 password sbagliate il profilo si blocca per 15 minuti.
+- "Esci dal profilo" toglie le schede dal dispositivo, che restano sul server. "Cambia password" chiude le sessioni degli altri dispositivi.
+- Se qualcuno dimentica la password: per ora non c'è un recupero automatico, va reimpostata a mano nel database (tabella `users`).

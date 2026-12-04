@@ -1,58 +1,139 @@
-/* Server di sincronizzazione di "Scheda DnD Sbrecia" (Cloudflare Pages Functions + database D1).
+/* Server di sincronizzazione di "Scheda DnD Sbrecia" (Cloudflare Worker o Pages Functions + database D1).
  *
- * Configurazione nel progetto Cloudflare Pages:
+ * Configurazione:
  *   - Binding D1 con nome  DB
- *   - Variabile segreta     ACCESS_CODES  = uno o più codici separati da virgola (ognuno ha il suo spazio)
+ *   - Secret  ACCESS_CODES = uno o più codici invito separati da virgola. Servono solo per CREARE un profilo:
+ *     chi li conosce può registrarsi con nome e password. Ogni profilo ha le sue schede, separate dalle altre.
  *
- * API (tutte con intestazione  Authorization: Bearer <codice>):
+ * API profili (senza autenticazione):
+ *   POST /api/register  ← { name, password, invite }  → { token, name }
+ *   POST /api/login     ← { name, password }          → { token, name }
+ * API con intestazione  Authorization: Bearer <token>:
+ *   POST /api/logout                                  → chiude la sessione di questo dispositivo
+ *   POST /api/password  ← { old, password }           → { token }  (chiude le sessioni degli altri dispositivi)
+ *   GET  /api/me                                      → { name }
  *   GET  /api/data           → { rev, savedAt, data }   (ETag = rev, risponde 304 se non è cambiato)
  *   PUT  /api/data           ← { baseRev, data }  → { rev, savedAt }   (409 se nel frattempo un altro dispositivo ha salvato)
  *   GET  /api/history        → [{ rev, savedAt }]  ultime versioni salvate
  *   GET  /api/history/<rev>  → { rev, savedAt, data }
  */
-const KEEP = 60;                 /* versioni conservate nella cronologia */
+const KEEP = 60;                  /* versioni conservate nella cronologia */
 const MAX_BODY = 4 * 1024 * 1024; /* 4 MB per salvataggio (le foto sono già rimpicciolite dall'app) */
+const ITER = 100000;              /* PBKDF2: il massimo accettato da Cloudflare */
+const MAX_FAILS = 5, LOCK_MS = 15 * 60 * 1000; /* dopo 5 password sbagliate il profilo si blocca per 15 minuti */
 
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), {
   status, headers: Object.assign({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }, extra)
 });
-
-async function sha256(t){
-  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
-  return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("");
+const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("");
+const randHex = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+async function sha256(t){ return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))); }
+async function pbkdf2(password, salt, iter){
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: iter }, key, 256));
 }
-/* confronto a tempo costante, per non rivelare i codici con misure di tempo */
+/* confronto a tempo costante, per non rivelare nulla con misure di tempo */
 function sameText(a, b){
   if (a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+const cleanName = s => String(s || "").trim().replace(/\s+/g, " ");
+const nameKey = s => cleanName(s).toLowerCase();
 
 let ready = false;
 async function init(db){
   if (ready) return;
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL)"),
-    db.prepare("CREATE TABLE IF NOT EXISTS history (id TEXT NOT NULL, rev INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, rev))")
+    db.prepare("CREATE TABLE IF NOT EXISTS history (id TEXT NOT NULL, rev INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, rev))"),
+    db.prepare("CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, iter INTEGER NOT NULL, space TEXT NOT NULL, created_at INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_key TEXT NOT NULL, created_at INTEGER NOT NULL)")
   ]);
   ready = true;
+}
+async function readJson(request){
+  const t = await request.text(); if (t.length > MAX_BODY) return null;
+  try { const o = JSON.parse(t); return o && typeof o === "object" ? o : null; } catch(e){ return null; }
+}
+async function newSession(db, key){
+  const token = randHex(32);
+  await db.prepare("INSERT INTO sessions (id, user_key, created_at) VALUES (?, ?, ?)").bind(await sha256(token), key, Date.now()).run();
+  return token;
 }
 
 export async function onRequest({ request, env, params }){
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
-  if (!env.DB) return json({ error: "Database non collegato: nel progetto Cloudflare aggiungi un binding D1 chiamato DB, poi rifai il deploy." }, 500);
-  const codes = String(env.ACCESS_CODES || "").split(",").map(s => s.trim()).filter(Boolean);
-  if (!codes.length) return json({ error: "Manca la variabile ACCESS_CODES nel progetto Cloudflare." }, 500);
-
-  const code = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!code || !codes.some(c => sameText(c, code))) return json({ error: "Codice non valido." }, 401);
-  const space = (await sha256("sbrecia:" + code)).slice(0, 32);
-
+  if (!env.DB) return json({ error: "Database non collegato: aggiungi un binding D1 chiamato DB." }, 500);
+  const invites = String(env.ACCESS_CODES || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (!invites.length) return json({ error: "Manca il secret ACCESS_CODES (codici invito)." }, 500);
   await init(env.DB);
   const db = env.DB;
   const path = [].concat(params.path || []).join("/");
   const method = request.method;
 
+  /* ---------- profili ---------- */
+  if (path === "register" && method === "POST"){
+    const b = await readJson(request); if (!b) return json({ error: "Dati non leggibili." }, 400);
+    const invite = String(b.invite || "").trim(), name = cleanName(b.name), password = String(b.password || "");
+    if (!invite || !invites.some(c => sameText(c, invite))) return json({ error: "Codice invito non valido." }, 403);
+    if (!/^[\p{L}\p{N} ._-]{3,24}$/u.test(name)) return json({ error: "Il nome deve avere da 3 a 24 caratteri: lettere, numeri, spazio, punto, trattino." }, 400);
+    if (password.length < 8) return json({ error: "La password deve avere almeno 8 caratteri." }, 400);
+    if (password.length > 200) return json({ error: "Password troppo lunga." }, 400);
+    const key = nameKey(name), salt = randHex(16), hash = await pbkdf2(password, salt, ITER);
+    const r = await db.prepare("INSERT OR IGNORE INTO users (key, name, salt, hash, iter, space, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(key, name, salt, hash, ITER, randHex(16), Date.now()).run();
+    if (!r.meta || !r.meta.changes) return json({ error: "Questo nome è già usato: scegline un altro." }, 409);
+    return json({ token: await newSession(db, key), name });
+  }
+
+  if (path === "login" && method === "POST"){
+    const b = await readJson(request); if (!b) return json({ error: "Dati non leggibili." }, 400);
+    const key = nameKey(b.name), password = String(b.password || "").slice(0, 200), now = Date.now();
+    const u = key ? await db.prepare("SELECT * FROM users WHERE key = ?").bind(key).first() : null;
+    if (u && u.lock_until > now) return json({ error: `Troppi tentativi sbagliati: riprova tra ${Math.ceil((u.lock_until - now) / 60000)} minuti.` }, 429);
+    /* calcolo comunque l'hash, così un nome inesistente non risponde più in fretta */
+    const hash = await pbkdf2(password, u ? u.salt : "x", u ? u.iter : ITER);
+    if (!u || !sameText(hash, u.hash)){
+      if (u){
+        const fails = u.fails + 1;
+        await db.prepare("UPDATE users SET fails = ?, lock_until = ? WHERE key = ?").bind(fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? now + LOCK_MS : 0, key).run();
+      }
+      return json({ error: "Nome o password sbagliati." }, 401);
+    }
+    if (u.fails) await db.prepare("UPDATE users SET fails = 0, lock_until = 0 WHERE key = ?").bind(key).run();
+    return json({ token: await newSession(db, key), name: u.name });
+  }
+
+  /* ---------- da qui serve una sessione ---------- */
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const sid = token ? await sha256(token) : "";
+  const user = sid ? await db.prepare("SELECT u.* FROM sessions s JOIN users u ON u.key = s.user_key WHERE s.id = ?").bind(sid).first() : null;
+  if (!user) return json({ error: "Sessione scaduta: accedi di nuovo con nome e password." }, 401);
+  const space = user.space;
+
+  if (path === "me" && method === "GET") return json({ name: user.name });
+
+  if (path === "logout" && method === "POST"){
+    await db.prepare("DELETE FROM sessions WHERE id = ?").bind(sid).run();
+    return json({ ok: true });
+  }
+
+  if (path === "password" && method === "POST"){
+    const b = await readJson(request); if (!b) return json({ error: "Dati non leggibili." }, 400);
+    const old = String(b.old || "").slice(0, 200), password = String(b.password || "");
+    if (!sameText(await pbkdf2(old, user.salt, user.iter), user.hash)) return json({ error: "La password attuale è sbagliata." }, 403);
+    if (password.length < 8) return json({ error: "La nuova password deve avere almeno 8 caratteri." }, 400);
+    if (password.length > 200) return json({ error: "Password troppo lunga." }, 400);
+    const salt = randHex(16), hash = await pbkdf2(password, salt, ITER);
+    await db.batch([
+      db.prepare("UPDATE users SET salt = ?, hash = ?, iter = ?, fails = 0, lock_until = 0 WHERE key = ?").bind(salt, hash, ITER, user.key),
+      db.prepare("DELETE FROM sessions WHERE user_key = ?").bind(user.key)
+    ]);
+    return json({ token: await newSession(db, user.key) });
+  }
+
+  /* ---------- schede ---------- */
   if (path === "data" && method === "GET"){
     const row = await db.prepare("SELECT rev, saved_at, data FROM spaces WHERE id = ?").bind(space).first();
     if (!row) return json({ rev: 0, savedAt: 0, data: null }, 200, { etag: '"0"' });

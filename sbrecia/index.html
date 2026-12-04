@@ -79,7 +79,7 @@ button{cursor:pointer}
 .btn.ghost{border-color:transparent; background:transparent}
 .icon-btn{width:34px; height:34px; display:inline-grid; place-items:center; padding:0; border-radius:6px}
 
-input[type=text],input[type=number],select,textarea{
+input[type=text],input[type=password],input[type=number],select,textarea{
   background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; min-height:36px; width:100%; min-width:0;
 }
 input[type=date]{background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:.35rem .5rem; min-height:36px; color-scheme:inherit}
@@ -305,7 +305,7 @@ body.cf-open{overflow:hidden}
 /* ---------- iPad: comandi più grandi al tocco (body.touch) ---------- */
 body.touch{-webkit-tap-highlight-color:transparent}
 body.touch button,body.touch .tog,body.touch select,body.touch label{touch-action:manipulation}
-body.touch input[type=text],body.touch input[type=number],body.touch input[type=date],body.touch select,body.touch textarea{font-size:max(16px, 1rem); min-height:44px}
+body.touch input[type=text],body.touch input[type=password],body.touch input[type=number],body.touch input[type=date],body.touch select,body.touch textarea{font-size:max(16px, 1rem); min-height:44px}
 body.touch .tr input[type=text],body.touch .tr input[type=number],body.touch .slotrow input{min-height:40px}
 body.touch .btn{min-height:44px; padding:.45rem .9rem}
 body.touch .btn.small{min-height:40px; padding:.3rem .7rem}
@@ -370,7 +370,7 @@ h3{font-size:1.02rem}
 .btn.small{min-height:34px; padding:.3rem .8rem; font-size:.88rem}
 .btn.ghost{background:transparent}
 .btn.round{width:38px; height:38px; min-height:0; padding:0; border-radius:50%; display:inline-grid; place-items:center; background:var(--accent); color:#fff; font-size:1.4rem; line-height:1}
-input[type=text],input[type=number],select,textarea,input[type=date]{background:var(--surface2); border:1.5px solid transparent; border-radius:12px; padding:.45rem .65rem; min-height:42px}
+input[type=text],input[type=password],input[type=number],select,textarea,input[type=date]{background:var(--surface2); border:1.5px solid transparent; border-radius:12px; padding:.45rem .65rem; min-height:42px}
 input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none}
 .line{border-bottom:1px solid color-mix(in srgb, var(--line) 70%, transparent); padding:.45rem 0}
 .tr{border-bottom:1px solid color-mix(in srgb, var(--line) 70%, transparent)}
@@ -417,6 +417,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none
 .pillgroup button{width:54px; height:54px; border:none; background:transparent; display:grid; place-items:center; color:var(--ink); padding:0; border-radius:50%}
 .pillgroup button:active{background:var(--surface2)}
 .pillgroup button[aria-expanded="true"]{color:var(--accent)}
+.authform{display:grid; gap:.55rem; margin-top:.7rem; max-width:26rem}
+.authform input{width:100%}
+.seg{display:inline-flex; background:var(--chip, rgba(127,127,127,.18)); border-radius:10px; padding:3px; gap:3px; margin-top:.3rem}
+.seg button{border:0; background:transparent; color:inherit; font:inherit; font-weight:600; padding:.45rem .9rem; border-radius:8px; cursor:pointer}
+.seg button.on{background:var(--accent); color:#fff}
+.warnbox{background:rgba(245,158,11,.15); border:1px solid rgba(245,158,11,.45); border-radius:10px; padding:.55rem .75rem; margin:.5rem 0}
 #btnConflict{height:44px; flex:none; white-space:nowrap}
 .appbar .pillgroup{flex:none}
 #btnChars{flex:0 1 auto; min-width:0; overflow:hidden}
@@ -5229,7 +5235,7 @@ function updateStoreInfo(){
   } else if (colRef){
     t = "Sto aspettando la risposta dell'archivio online. Intanto ogni modifica è tenuta su questo dispositivo e verrà inviata appena possibile.";
   } else if (syncOn()){
-    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo server Cloudflare." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
+    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo profilo sul server." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
   } else if (!window.claude){
     t = "Le schede sono salvate solo su questo dispositivo. Attiva la sincronizzazione qui sotto per averle anche sugli altri, oppure esporta un backup completo.";
   } else {
@@ -5551,7 +5557,9 @@ const LS_SYNC = "sbrecia-sync", LS_TOMB = "scheda-dnd5e-eliminati", LS_THEME_AT 
 const API = "/api/";
 /* su GitHub Pages non c'è il server: lì la sincronizzazione non è disponibile */
 const API_OK = !/github\.io$/i.test(location.hostname) && location.protocol !== "file:";
-const SYNC = (() => { try { return Object.assign({ code: "", rev: 0, last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { code: "", rev: 0, last: 0 }; } })();
+const SYNC = (() => { try { return Object.assign({ token: "", user: "", rev: 0, last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { token: "", user: "", rev: 0, last: 0 }; } })();
+/* versione precedente: collegamento col solo codice, ora serve il profilo */
+SYNC.legacy = !!SYNC.code && !SYNC.token; delete SYNC.code;
 SYNC.busy = false; SYNC.again = false; SYNC.err = ""; SYNC.timer = 0;
 let tombs = (() => { try { return JSON.parse(localStorage.getItem(LS_TOMB) || "{}") || {}; } catch(e){ return {}; } })();
 const LS_BASE = "sbrecia-sync-base";
@@ -5559,8 +5567,8 @@ let bases = (() => { try { return JSON.parse(localStorage.getItem(LS_BASE) || "{
 function basesSave(){ try { localStorage.setItem(LS_BASE, JSON.stringify(bases)); } catch(e){} }
 function markSynced(){ bases = {}; chars.forEach((c, id) => { bases[id] = num(c.updatedAt); }); basesSave(); }
 let themeAt = (() => { try { return num(localStorage.getItem(LS_THEME_AT)); } catch(e){ return 0; } })();
-const syncOn = () => !window.claude && API_OK && !!SYNC.code;
-function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ code: SYNC.code, rev: SYNC.rev, last: SYNC.last })); } catch(e){} }
+const syncOn = () => !window.claude && API_OK && !!SYNC.token;
+function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ token: SYNC.token, user: SYNC.user, rev: SYNC.rev, last: SYNC.last })); } catch(e){} }
 function tombsSave(){ try { localStorage.setItem(LS_TOMB, JSON.stringify(tombs)); } catch(e){} }
 function touchTheme(){ themeAt = Date.now(); try { localStorage.setItem(LS_THEME_AT, String(themeAt)); } catch(e){} }
 function markDeleted(id){ tombs[id] = Date.now(); tombsSave(); }
@@ -5580,7 +5588,7 @@ let lastPut = 0;
 async function api(path, opt = {}){
   if (opt.method === "PUT"){ const w = lastPut + 2000 - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w)); lastPut = Date.now(); }
   const r = await fetch(API + path, Object.assign({ cache: "no-store" }, opt, {
-    headers: Object.assign({ "Authorization": "Bearer " + SYNC.code }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
+    headers: Object.assign({ "Authorization": "Bearer " + SYNC.token }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
   }));
   countReq();
   if (opt.raw) return r;
@@ -5667,9 +5675,12 @@ async function gistSync(){
     setStatus("Sincronizzato · " + hhmm());
   } catch(e){
     if (e.status === 401){
-      SYNC.err = "Il server non accetta il codice di sincronizzazione. Scollega e inserisci il codice giusto.";
+      SYNC.token = ""; SYNC.rev = 0; remoteEtag = ""; bases = {}; basesSave(); syncSave();
+      SYNC.err = ""; SYNC.detail = ""; SYNC.expired = true;
+      setStatus("Salvato su questo dispositivo"); toast("Sessione scaduta: accedi di nuovo per sincronizzare");
+      SYNC.busy = false; if (activeTab === "settings") renderPane("settings"); updateStoreInfo(); return;
     } else if (e.status === 404){
-      SYNC.err = "Il server di sincronizzazione non risponde a questo indirizzo: apri l'app dal sito Cloudflare (…pages.dev).";
+      SYNC.err = "Il server di sincronizzazione non risponde a questo indirizzo: apri l'app dal suo sito Cloudflare.";
     } else if (e.status === 429){
       SYNC.pauseUntil = Date.now() + 120000;
       SYNC.err = "Il server è occupato: riprovo tra un paio di minuti. Le modifiche restano su questo dispositivo.";
@@ -5770,19 +5781,61 @@ function refreshSyncInfo(){
   const usage = `<br><span style="font-size:.8rem">Richieste al server da questo dispositivo nell'ultima ora: ${reqLog.length}</span>`;
   el.innerHTML = (SYNC.err ? esc(SYNC.err) + (SYNC.detail ? `<br><span style="font-size:.8rem">Dettaglio tecnico: ${esc(SYNC.detail)}</span>` : "") : esc(SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…")) + usage;
 }
-async function syncConnect(){
-  const inp = $("#syncToken"), code = inp ? inp.value.trim() : "";
-  if (!code){ if (inp) inp.focus(); toast("Scrivi prima il codice di sincronizzazione"); return; }
-  SYNC.code = code; SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; remoteEtag = ""; bases = {}; basesSave(); syncSave();
-  toast("Collegamento al server…"); await gistSync();
-  if (SYNC.err && !SYNC.last){ const m = SYNC.err; SYNC.code = ""; SYNC.err = ""; SYNC.detail = ""; syncSave(); setStatus("Salvato su questo dispositivo"); toast("Collegamento non riuscito. " + m); }
-  else toast("Sincronizzazione attiva");
-  if (activeTab === "settings") renderPane("settings");
+async function authPost(path, body, token){
+  const r = await fetch(API + path, { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, token ? { "Authorization": "Bearer " + token } : {}), body: JSON.stringify(body || {}) });
+  let j = {}; try { j = await r.json(); } catch(e){}
+  if (!r.ok) throw Object.assign(new Error(j.error || ("Errore " + r.status)), { status: r.status });
+  return j;
 }
-function syncDisconnect(){
-  SYNC.code = ""; SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; remoteEtag = ""; syncSave(); bases = {}; basesSave(); hist.list = null; hist.open = "";
-  toast("Sincronizzazione scollegata: le schede restano su questo dispositivo");
+const val = id => { const el = $("#" + id); return el ? el.value : ""; };
+let authMode = "login";
+async function syncLogin(){
+  const reg = authMode === "register";
+  const name = val("authName").trim(), password = val("authPass"), invite = val("authInvite").trim();
+  if (!name){ $("#authName") && $("#authName").focus(); toast("Scrivi il nome del profilo"); return; }
+  if (!password){ $("#authPass") && $("#authPass").focus(); toast("Scrivi la password"); return; }
+  if (reg){
+    if (!invite){ $("#authInvite") && $("#authInvite").focus(); toast("Serve il codice invito del gruppo"); return; }
+    if (password.length < 8){ toast("La password deve avere almeno 8 caratteri"); return; }
+    if (password !== val("authPass2")){ toast("Le due password non coincidono"); return; }
+  }
+  const btn = $("[data-sync=login]"); if (btn) btn.disabled = true;
+  try {
+    const j = await authPost(reg ? "register" : "login", reg ? { name, password, invite } : { name, password });
+    SYNC.token = j.token; SYNC.user = j.name; SYNC.legacy = false; SYNC.expired = false;
+    SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; remoteEtag = ""; bases = {}; basesSave(); syncSave();
+    toast(reg ? "Profilo creato: " + j.name : "Bentornato, " + j.name);
+    await gistSync();
+  } catch(e){
+    toast(e.status ? e.message : "Il server non risponde: controlla la connessione");
+    if (btn) btn.disabled = false; return; /* il modulo resta compilato */
+  }
   if (activeTab === "settings") renderPane("settings"); updateStoreInfo();
+}
+async function syncLogout(){
+  if (!confirm("Uscire dal profilo «" + SYNC.user + "»? Le schede restano salvate sul server e vengono tolte da questo dispositivo.")) return;
+  if (syncOn()){ remoteEtag = ""; await gistSync(); }
+  if (SYNC.err && !confirm("L'ultima sincronizzazione non è riuscita: le modifiche più recenti fatte qui andrebbero perse. Uscire lo stesso?")) return;
+  const tok = SYNC.token;
+  SYNC.token = ""; SYNC.user = ""; SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; SYNC.detail = ""; remoteEtag = ""; syncSave();
+  bases = {}; basesSave(); tombs = {}; tombsSave(); hist.list = null; hist.open = "";
+  try { authPost("logout", {}, tok).catch(() => {}); } catch(e){}
+  /* tolgo le schede del profilo da questo dispositivo: il prossimo che accede non le vede */
+  chars.clear(); const id = uid(), bc = blankChar(); bc.isExample = true; bc.updatedAt = 0; chars.set(id, bc); lsWrite(); renderSelect(); selectChar(id);
+  setStatus("Salvato su questo dispositivo"); toast("Sei uscito dal profilo");
+  if (activeTab === "settings") renderPane("settings"); updateStoreInfo();
+}
+async function syncChangePass(){
+  const old = val("pwOld"), password = val("pwNew");
+  if (!old || !password){ toast("Scrivi la password attuale e quella nuova"); return; }
+  if (password.length < 8){ toast("La nuova password deve avere almeno 8 caratteri"); return; }
+  if (password !== val("pwNew2")){ toast("Le due password nuove non coincidono"); return; }
+  try {
+    const j = await authPost("password", { old, password }, SYNC.token);
+    SYNC.token = j.token; syncSave();
+    toast("Password cambiata. Sugli altri dispositivi dovrai accedere di nuovo.");
+    if (activeTab === "settings") renderPane("settings");
+  } catch(e){ toast(e.status ? e.message : "Il server non risponde: riprova"); }
 }
 function syncCard(){
   if (window.claude) return "";
@@ -5792,28 +5845,43 @@ function syncCard(){
     <button class="btn" type="button" data-sync="import">Importa</button></div></details>`;
   if (!API_OK) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
     <p style="margin:.5rem 0 0">Da questo indirizzo la sincronizzazione non è disponibile: apri Sbrecia dal sito Cloudflare (l'indirizzo che finisce con <b>pages.dev</b>) e aggiungilo alla schermata Home da lì.</p></div>`;
-  if (SYNC.code) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0 .3rem">Attiva sul tuo server Cloudflare. Sugli altri dispositivi apri l'app e inserisci lo stesso codice: le schede si allineano da sole.</p>
+  if (SYNC.token) return `<div class="card"><h2>Profilo e sincronizzazione</h2>
+    <p style="margin:.5rem 0 .3rem">Sei dentro come <b>${esc(SYNC.user)}</b>. Le tue schede sono sul server e si allineano da sole su ogni dispositivo dove accedi con questo profilo.</p>
     <p class="muted" id="syncInfo" style="margin:0 0 .75rem"></p>
-    <div class="row" style="flex-wrap:wrap"><button class="btn primary" type="button" data-sync="now">Sincronizza ora</button><button class="btn" type="button" data-sync="history">Ripristina da cronologia</button><button class="btn danger" type="button" data-sync="off">Scollega questo dispositivo</button></div>
-    <div id="histBox"></div>${importBox}</div>`;
-  return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0">Tieni le stesse schede su iPad, telefono e computer. I dati stanno nel tuo server Cloudflare, protetti dal codice che hai scelto quando l'hai configurato (variabile <b>ACCESS_CODES</b>).</p>
-    <div class="row" style="flex-wrap:wrap"><input type="password" id="syncToken" placeholder="Codice di sincronizzazione" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 16rem" aria-label="Codice di sincronizzazione">
-    <button class="btn primary" type="button" data-sync="connect">Collega</button></div>
-    <p class="muted" style="font-size:.82rem;margin:.6rem 0 0">Il codice resta salvato solo su questo dispositivo. Inseriscilo una volta su ogni dispositivo.</p>${importBox}</div>`;
+    <div class="row" style="flex-wrap:wrap"><button class="btn primary" type="button" data-sync="now">Sincronizza ora</button><button class="btn" type="button" data-sync="history">Ripristina da cronologia</button><button class="btn danger" type="button" data-sync="logout">Esci dal profilo</button></div>
+    <div id="histBox"></div>
+    <details style="margin-top:.9rem"><summary>Cambia password</summary>
+    <div class="authform"><input type="password" id="pwOld" placeholder="Password attuale" autocomplete="current-password" aria-label="Password attuale">
+    <input type="password" id="pwNew" placeholder="Nuova password (almeno 8 caratteri)" autocomplete="new-password" aria-label="Nuova password">
+    <input type="password" id="pwNew2" placeholder="Ripeti la nuova password" autocomplete="new-password" aria-label="Ripeti la nuova password">
+    <button class="btn" type="button" data-sync="chpass">Cambia password</button></div></details>${importBox}</div>`;
+  const reg = authMode === "register";
+  const note = SYNC.legacy ? `<p class="warnbox">La sincronizzazione ora usa i profili: accedi o crea il tuo profilo. Le schede di questo dispositivo vengono caricate nel profilo.</p>`
+    : SYNC.expired ? `<p class="warnbox">Sessione scaduta: accedi di nuovo.</p>` : "";
+  return `<div class="card"><h2>Profilo e sincronizzazione</h2>${note}
+    <p style="margin:.5rem 0">Accedi con il tuo profilo per avere le schede su tutti i tuoi dispositivi. Ognuno ha il suo profilo con la sua password: nessun altro può vedere o modificare le tue schede.</p>
+    <div class="seg" role="tablist"><button type="button" data-sync="mode-login" class="${reg ? "" : "on"}" aria-selected="${!reg}">Accedi</button><button type="button" data-sync="mode-register" class="${reg ? "on" : ""}" aria-selected="${reg}">Crea profilo</button></div>
+    <form class="authform" onsubmit="return false">
+    <input type="text" id="authName" placeholder="Nome del profilo" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Nome del profilo">
+    <input type="password" id="authPass" placeholder="${reg ? "Password (almeno 8 caratteri)" : "Password"}" autocomplete="${reg ? "new-password" : "current-password"}" aria-label="Password">
+    ${reg ? `<input type="password" id="authPass2" placeholder="Ripeti la password" autocomplete="new-password" aria-label="Ripeti la password">
+    <input type="text" id="authInvite" placeholder="Codice invito del gruppo" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Codice invito">` : ""}
+    <button class="btn primary" type="submit" data-sync="login">${reg ? "Crea profilo" : "Accedi"}</button></form>
+    <p class="muted" style="font-size:.82rem;margin:.6rem 0 0">${reg ? "Il codice invito te lo dà chi gestisce il server. Serve solo per creare il profilo." : "Le schede già presenti su questo dispositivo vengono aggiunte al profilo."}</p>${importBox}</div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-sync]"); if (!b) return;
   const k = b.dataset.sync;
-  if (k === "connect") syncConnect();
+  if (k === "login") syncLogin();
+  else if (k === "mode-login" || k === "mode-register"){ authMode = k.slice(5); renderPane("settings"); const n = $("#authName"); if (n) n.focus(); }
+  else if (k === "logout") syncLogout();
+  else if (k === "chpass") syncChangePass();
   else if (k === "now"){ toast("Sincronizzazione…"); gistSync(); }
-  else if (k === "off") syncDisconnect();
   else if (k === "history") loadHistory();
   else if (k === "restore") restoreFromRevision(Number(b.dataset.i));
   else if (k === "import") importFromGist();
 });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "syncToken") syncConnect(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && /^auth/.test(e.target.id || "")){ e.preventDefault(); syncLogin(); } });
 document.addEventListener("change", e => { if (e.target && e.target.id === "histPick"){ if (e.target.value) openRevision(e.target.value); else { hist.open = ""; renderHistory(); } } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") gistKick(300); else if (syncOn()) gistSync(); });
 window.addEventListener("online", () => gistKick(300));
