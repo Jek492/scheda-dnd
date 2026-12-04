@@ -49,12 +49,12 @@ Indicativamente circa 100.000 richieste al giorno e circa 100.000 scritture al g
 
 ## Pubblicazione come Worker (quella usata ora)
 
-Oggi Sbrecia è pubblicata come **Worker** chiamato `sbrecia`: i file dell'app sono inclusi nel Worker, con lo stesso server `/api/` e lo stesso database D1. Per aggiornarlo dopo una modifica:
+Oggi Sbrecia è pubblicata come **Worker** chiamato `scheda` (indirizzo `scheda.sbrecia.workers.dev`): i file dell'app sono inclusi nel Worker, con lo stesso server `/api/` e lo stesso database D1. Per aggiornarlo dopo una modifica:
 
 1. `python3 deploy/build_worker.py`
 2. `CF_ACCOUNT=<id account> CF_DB=<id database> CF_TOKEN=<token API> bash deploy/upload.sh`
 
-Il codice `ACCESS_CODES` è un *secret* del Worker (Workers & Pages → sbrecia → Settings → Variables and Secrets). Non viene toccato dagli aggiornamenti.
+Il codice `ACCESS_CODES` è un *secret* del Worker (Workers & Pages → scheda → Settings → Variables and Secrets). Non viene toccato dagli aggiornamenti.
 
 ## Profili (nome e password)
 
