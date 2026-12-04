@@ -2,7 +2,7 @@
 
 ## 👉 [Apri l'app](https://jek492.github.io/scheda-dnd/)
 
-## ✨ [Apri Scheda DnD Sbrecia](https://jek492.github.io/scheda-dnd/sbrecia/) (nuova interfaccia)
+## ✨ Scheda DnD Sbrecia (nuova interfaccia): su Cloudflare Pages, vedi [CLOUDFLARE.md](CLOUDFLARE.md)
 
 La versione 1 è salvata nel ramo `v1`.
 

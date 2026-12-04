@@ -417,7 +417,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none
 .pillgroup button{width:54px; height:54px; border:none; background:transparent; display:grid; place-items:center; color:var(--ink); padding:0; border-radius:50%}
 .pillgroup button:active{background:var(--surface2)}
 .pillgroup button[aria-expanded="true"]{color:var(--accent)}
-#btnConflict{height:44px}
+#btnConflict{height:44px; flex:none; white-space:nowrap}
+.appbar .pillgroup{flex:none}
+#btnChars{flex:0 1 auto; min-width:0; overflow:hidden}
+#backLbl{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+body{overflow-x:clip}
+@media (max-width:480px){
+  #btnConflict{font-size:0; width:44px; padding:0; display:inline-grid; place-items:center}
+  #btnConflict::before{content:"⚠"; font-size:1.25rem}
+  #btnConflict:not([hidden]) ~ .pillgroup button{width:46px}
+  body:has(#btnConflict:not([hidden])) #backLbl{display:none}
+  body:has(#btnConflict:not([hidden])) #btnChars{padding:0 .9rem}
+}
 .appbar .ttl{font-size:1.15rem; font-weight:700}
 .icon{width:24px; height:24px; flex:none}
 
@@ -552,7 +563,7 @@ body.touch .hpnums input.hpcur,body.tab-l #side .hpnums input.hpcur{font-size:2.
   <header class="appbar" id="appbar">
     <button type="button" class="pill" data-ui="chars" id="btnChars"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span id="backLbl">Personaggi</span></button>
     <span class="grow"></span>
-    <button class="btn danger" id="btnConflict" type="button" data-cf="open" hidden>⚠ Conflitto</button>
+    <button class="btn danger" id="btnConflict" type="button" data-cf="open" aria-label="Conflitto da risolvere" title="Conflitto da risolvere" hidden>⚠ Conflitto</button>
     <div class="pill pillgroup">
       <button type="button" data-ui="dice" aria-label="Dadi" title="Dadi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="13" height="13" rx="2.6"/><path d="M16.5 7.5V5.6A2.1 2.1 0 0 0 14.4 3.5H5.6A2.1 2.1 0 0 0 3.5 5.6v8.8a2.1 2.1 0 0 0 2.1 2.1h1.9"/><circle cx="11" cy="11" r=".9" fill="currentColor"/><circle cx="17" cy="11" r=".9" fill="currentColor"/><circle cx="14" cy="14" r=".9" fill="currentColor"/><circle cx="11" cy="17" r=".9" fill="currentColor"/><circle cx="17" cy="17" r=".9" fill="currentColor"/></svg></button>
       <button type="button" data-ui="menu" id="btnMenu" aria-label="Altre azioni" aria-expanded="false" title="Altro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9.5"/><circle cx="8" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="16" cy="12" r="1.1" fill="currentColor"/></svg></button>
@@ -5218,7 +5229,7 @@ function updateStoreInfo(){
   } else if (colRef){
     t = "Sto aspettando la risposta dell'archivio online. Intanto ogni modifica è tenuta su questo dispositivo e verrà inviata appena possibile.";
   } else if (syncOn()){
-    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo Gist secret su GitHub." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
+    t = "Le schede sono salvate su questo dispositivo e sincronizzate con il tuo server Cloudflare." + (SYNC.last ? " Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "");
   } else if (!window.claude){
     t = "Le schede sono salvate solo su questo dispositivo. Attiva la sincronizzazione qui sotto per averle anche sugli altri, oppure esporta un backup completo.";
   } else {
@@ -5535,79 +5546,69 @@ document.addEventListener("click", e => {
   else if (k === "later"){ const cf = pendingConflicts().find(x => !cfSkip.has(x.copyId)); if (cf) cfSkip.add(cf.copyId); cfPick = null; renderConflict(); toast("Puoi riaprirlo dal pulsante ⚠ in alto"); }
   else if (k === "open"){ cfSkip.clear(); cfPick = null; renderConflict(); }
 });
-/* ---------- sincronizzazione tra dispositivi (Gist secret GitHub) ---------- */
-const LS_SYNC = "scheda-dnd5e-sync", LS_TOMB = "scheda-dnd5e-eliminati", LS_THEME_AT = "scheda-dnd5e-tema-agg";
-const GIST_FILE = "scheda-dnd5e.json", GH = "https://api.github.com";
-const SYNC = (() => { try { return Object.assign({ token: "", gistId: "", last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { token: "", gistId: "", last: 0 }; } })();
+/* ---------- sincronizzazione tra dispositivi (server Cloudflare: Pages Functions + D1) ---------- */
+const LS_SYNC = "sbrecia-sync", LS_TOMB = "scheda-dnd5e-eliminati", LS_THEME_AT = "scheda-dnd5e-tema-agg";
+const API = "/api/";
+/* su GitHub Pages non c'è il server: lì la sincronizzazione non è disponibile */
+const API_OK = !/github\.io$/i.test(location.hostname) && location.protocol !== "file:";
+const SYNC = (() => { try { return Object.assign({ code: "", rev: 0, last: 0 }, JSON.parse(localStorage.getItem(LS_SYNC) || "{}")); } catch(e){ return { code: "", rev: 0, last: 0 }; } })();
 SYNC.busy = false; SYNC.again = false; SYNC.err = ""; SYNC.timer = 0;
 let tombs = (() => { try { return JSON.parse(localStorage.getItem(LS_TOMB) || "{}") || {}; } catch(e){ return {}; } })();
-const LS_BASE = "scheda-dnd5e-sync-base";
+const LS_BASE = "sbrecia-sync-base";
 let bases = (() => { try { return JSON.parse(localStorage.getItem(LS_BASE) || "{}") || {}; } catch(e){ return {}; } })();
 function basesSave(){ try { localStorage.setItem(LS_BASE, JSON.stringify(bases)); } catch(e){} }
 function markSynced(){ bases = {}; chars.forEach((c, id) => { bases[id] = num(c.updatedAt); }); basesSave(); }
 let themeAt = (() => { try { return num(localStorage.getItem(LS_THEME_AT)); } catch(e){ return 0; } })();
-const syncOn = () => !window.claude && !!SYNC.token;
-function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ token: SYNC.token, gistId: SYNC.gistId, last: SYNC.last })); } catch(e){} }
+const syncOn = () => !window.claude && API_OK && !!SYNC.code;
+function syncSave(){ try { localStorage.setItem(LS_SYNC, JSON.stringify({ code: SYNC.code, rev: SYNC.rev, last: SYNC.last })); } catch(e){} }
 function tombsSave(){ try { localStorage.setItem(LS_TOMB, JSON.stringify(tombs)); } catch(e){} }
 function touchTheme(){ themeAt = Date.now(); try { localStorage.setItem(LS_THEME_AT, String(themeAt)); } catch(e){} }
 function markDeleted(id){ tombs[id] = Date.now(); tombsSave(); }
-async function ghErr(r, path){
+async function apiErr(r, path){
   const e = new Error("http " + r.status); e.status = r.status; e.path = path || "";
-  try { const j = await r.clone().json(); e.ghMsg = (j && j.message) || ""; } catch(x){ e.ghMsg = ""; }
-  e.rateLeft = r.headers.get("x-ratelimit-remaining"); e.rateReset = num(r.headers.get("x-ratelimit-reset")) * 1000;
-  e.retryAfter = num(r.headers.get("retry-after")) * 1000;
+  try { const j = await r.clone().json(); e.srvMsg = (j && j.error) || ""; } catch(x){ e.srvMsg = ""; }
   return e;
 }
-/* contatore delle richieste e limite di GitHub (5000 all'ora per account) */
-const LS_REQ = "scheda-dnd5e-sync-richieste";
+/* contatore delle richieste di questo dispositivo (solo informativo) */
+const LS_REQ = "sbrecia-sync-richieste";
 let reqLog = (() => { try { return (JSON.parse(localStorage.getItem(LS_REQ) || "[]") || []).filter(t => t > Date.now() - 3600000); } catch(e){ return []; } })();
-const rate = { left: null, limit: null, reset: 0 };
-function countReq(r){
+function countReq(){
   reqLog.push(Date.now()); reqLog = reqLog.filter(t => t > Date.now() - 3600000);
   try { localStorage.setItem(LS_REQ, JSON.stringify(reqLog)); } catch(e){}
-  if (r && r.headers){
-    const l = r.headers.get("x-ratelimit-remaining"); if (l != null && l !== "") rate.left = num(l);
-    const m = r.headers.get("x-ratelimit-limit"); if (m) rate.limit = num(m);
-    const z = r.headers.get("x-ratelimit-reset"); if (z) rate.reset = num(z) * 1000;
-  }
 }
-let lastPatch = 0;
-async function gh(path, opt = {}){
-  if (opt.method === "PATCH"){ const w = lastPatch + 3000 - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w)); lastPatch = Date.now(); }
-  const r = await fetch(GH + path, Object.assign({ cache: "no-store" }, opt, {
-    headers: Object.assign({ "Accept": "application/vnd.github+json", "Authorization": "Bearer " + SYNC.token, "X-GitHub-Api-Version": "2022-11-28" }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
+let lastPut = 0;
+async function api(path, opt = {}){
+  if (opt.method === "PUT"){ const w = lastPut + 2000 - Date.now(); if (w > 0) await new Promise(res => setTimeout(res, w)); lastPut = Date.now(); }
+  const r = await fetch(API + path, Object.assign({ cache: "no-store" }, opt, {
+    headers: Object.assign({ "Authorization": "Bearer " + SYNC.code }, opt.body ? { "Content-Type": "application/json" } : {}, opt.headers || {})
   }));
-  countReq(r);
+  countReq();
   if (opt.raw) return r;
-  if (!r.ok) throw await ghErr(r, path);
-  return r.status === 204 ? null : r.json();
+  if (!r.ok) throw await apiErr(r, path);
+  return r.json();
 }
-function syncPayload(){
+function syncData(){
   const o = {}; chars.forEach((c, id) => { o[id] = c; });
-  return JSON.stringify({ app: "scheda-dnd5e", v: 1, savedAt: Date.now(), chars: o, deleted: tombs, theme, themeAt });
+  return { app: "scheda-dnd5e", v: 1, savedAt: Date.now(), chars: o, deleted: tombs, theme, themeAt };
 }
-async function findOrCreateGist(){
-  for (let page = 1; page <= 5; page++){
-    const list = await gh(`/gists?per_page=100&page=${page}`);
-    const g = list.find(x => x.files && x.files[GIST_FILE]); if (g) return { id: g.id, created: false };
-    if (list.length < 100) break;
-  }
-  const g = await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Scheda D&D · sincronizzazione (non modificare a mano)", public: false, files: { [GIST_FILE]: { content: syncPayload() } } }) });
-  return { id: g.id, created: true };
-}
-let gistEtag = "";
-async function readGist(){
-  /* richiesta condizionale: se nulla è cambiato GitHub risponde 304, veloce e senza consumare il limite */
-  const r = await gh("/gists/" + SYNC.gistId, { raw: true, headers: gistEtag ? { "If-None-Match": gistEtag } : {} });
+let remoteEtag = "";
+async function readRemote(fresh){
+  /* richiesta condizionale: se nulla è cambiato il server risponde 304 */
+  const r = await api("data", { raw: true, headers: remoteEtag && !fresh ? { "If-None-Match": remoteEtag } : {} });
   if (r.status === 304) return { notModified: true };
-  if (!r.ok) throw await ghErr(r, "/gists/" + SYNC.gistId);
-  gistEtag = r.headers.get("ETag") || "";
-  const g = await r.json(), f = g.files && g.files[GIST_FILE];
-  if (!f) return null;
-  let text = f.content;
-  if (f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
-  try { return JSON.parse(text || "{}"); } catch(e){ return null; }
+  if (!r.ok) throw await apiErr(r, "data");
+  const j = await r.json();
+  remoteEtag = r.headers.get("ETag") || `"${num(j.rev)}"`; SYNC.rev = num(j.rev);
+  return { data: j.data || {} };
 }
+/* invia lo stato; false se un altro dispositivo ha salvato nel frattempo */
+async function writeRemote(){
+  const r = await api("data", { method: "PUT", raw: true, body: JSON.stringify({ baseRev: SYNC.rev, data: syncData() }) });
+  if (r.status === 409){ remoteEtag = ""; return false; }
+  if (!r.ok) throw await apiErr(r, "data");
+  const j = await r.json(); SYNC.rev = num(j.rev); remoteEtag = `"${SYNC.rev}"`; return true;
+}
+const localNew = () => Array.from(chars.entries()).some(([id, c]) => bases[id] == null || num(c.updatedAt) > bases[id]) || Object.keys(bases).some(id => !chars.has(id)) || themeAt > syncThemeAt;
 let conflicts = [], syncChanged = false, syncThemeAt = 0;
 function mergeRemote(remote){
   const rc = (remote && remote.chars) || {}, rd = (remote && remote.deleted) || {};
@@ -5653,63 +5654,50 @@ async function gistSync(){
   if (!navigator.onLine){ SYNC.err = "Sei offline: sincronizzo appena torna la connessione."; refreshSyncInfo(); return; }
   SYNC.busy = true; clearTimeout(SYNC.timer);
   try {
-    let fresh = false;
-    if (!SYNC.gistId){ const r = await findOrCreateGist(); SYNC.gistId = r.id; fresh = r.created; syncSave(); }
-    if (!fresh){
-      let remote = null;
-      try { remote = await readGist(); } catch(e){ if (e.status === 404){ SYNC.gistId = ""; syncSave(); throw e; } throw e; }
-      conflicts = []; syncChanged = false;
-      if (remote && remote.notModified){
-        /* il Gist non è cambiato: invio solo se qui ci sono modifiche nuove */
-        const localNew = Array.from(chars.entries()).some(([id, c]) => bases[id] == null || num(c.updatedAt) > bases[id]) || Object.keys(bases).some(id => !chars.has(id)) || themeAt > syncThemeAt;
-        if (localNew){ gistEtag = ""; remote = await readGist(); }
-      }
-      if (remote && !remote.notModified && mergeRemote(remote || {})){ gistEtag = ""; await gh("/gists/" + SYNC.gistId, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: syncPayload() } } }) }); }
-      if (conflicts.length){ cfSkip.clear(); toast("«" + conflicts.join("», «") + "» è stato modificato su due dispositivi: scegli quale versione tenere"); }
+    conflicts = []; syncChanged = false;
+    for (let i = 0; i < 4; i++){
+      const rr = await readRemote(i > 0);
+      const push = rr.notModified ? localNew() : mergeRemote(rr.data);
+      if (!push || await writeRemote()) break;
+      if (i === 3) throw Object.assign(new Error("conflitto"), { status: 409 });
     }
+    if (conflicts.length){ cfSkip.clear(); toast("«" + conflicts.join("», «") + "» è stato modificato su due dispositivi: scegli quale versione tenere"); }
     markSynced(); syncThemeAt = themeAt;
     SYNC.last = Date.now(); SYNC.err = ""; SYNC.detail = ""; syncSave();
     setStatus("Sincronizzato · " + hhmm());
   } catch(e){
-    const msg = String(e.ghMsg || "").toLowerCase();
-    const rate = e.status === 429 || (e.status === 403 && (e.rateLeft === "0" || /rate limit/.test(msg)));
-    if (rate){
-      const wait = Math.max(60000, e.retryAfter || 0, e.rateReset ? e.rateReset - Date.now() : 0);
-      SYNC.pauseUntil = Date.now() + wait;
-      SYNC.err = "GitHub ha ricevuto troppe richieste: riprendo da solo tra circa " + Math.ceil(wait / 60000) + " min. Le modifiche restano su questo dispositivo.";
-    } else if (e.status === 401){
-      SYNC.err = "GitHub non accetta il token (scaduto, revocato o copiato male). Scollega e collegane uno nuovo.";
-    } else if (e.status === 403 || (e.status === 404 && !/^\/gists\/[^/]+$/.test(e.path))){
-      SYNC.err = "Il token non ha il permesso per i Gist: serve «Gists: Read and write» (token fine-grained) oppure la spunta «gist» (token classico).";
+    if (e.status === 401){
+      SYNC.err = "Il server non accetta il codice di sincronizzazione. Scollega e inserisci il codice giusto.";
     } else if (e.status === 404){
-      SYNC.err = "Non trovo più il Gist della sincronizzazione (forse è stato eliminato): ne cerco o ne creo uno nuovo al prossimo tentativo.";
+      SYNC.err = "Il server di sincronizzazione non risponde a questo indirizzo: apri l'app dal sito Cloudflare (…pages.dev).";
+    } else if (e.status === 429){
+      SYNC.pauseUntil = Date.now() + 120000;
+      SYNC.err = "Il server è occupato: riprovo tra un paio di minuti. Le modifiche restano su questo dispositivo.";
+    } else if (e.status === 500 && e.srvMsg){
+      SYNC.err = "Il server non è configurato del tutto: " + e.srvMsg;
     } else if (e.status){
       SYNC.err = "Sincronizzazione non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
     } else {
-      SYNC.err = "Connessione a GitHub non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
+      SYNC.err = "Connessione al server non riuscita, riprovo tra poco. Le modifiche restano su questo dispositivo.";
     }
-    SYNC.detail = e.status ? `GitHub ${e.status}${e.ghMsg ? " · " + e.ghMsg : ""}${e.path ? " · " + e.path.replace(/[0-9a-f]{20,}/g, "…") : ""}` : String(e.message || e);
+    SYNC.detail = e.status ? `Server ${e.status}${e.srvMsg ? " · " + e.srvMsg : ""}` : String(e.message || e);
     setStatus(SYNC.err);
   }
   SYNC.busy = false; refreshSyncInfo(); updateStoreInfo(); renderConflict();
   if (SYNC.again){ SYNC.again = false; gistKick(500); }
 }
-/* cronologia: ogni salvataggio sul Gist è una revisione che GitHub conserva */
+/* cronologia: il server conserva le ultime 60 versioni salvate */
 const hist = { list: null, open: "", chars: null, busy: false };
 async function loadHistory(){
-  if (!SYNC.gistId){ toast("Sincronizza almeno una volta prima"); return; }
   hist.busy = true; renderHistory();
-  try { hist.list = (await gh("/gists/" + SYNC.gistId + "/commits?per_page=100")).map(c => ({ v: c.version, at: c.committed_at })); }
+  try { hist.list = (await api("history")).map(h => ({ v: String(h.rev), at: h.savedAt })); }
   catch(e){ hist.list = null; toast("Non riesco a leggere la cronologia adesso"); }
   hist.busy = false; renderHistory();
 }
 async function openRevision(v){
   hist.open = v; hist.chars = null; hist.busy = true; renderHistory();
   try {
-    const g = await gh("/gists/" + SYNC.gistId + "/" + v), f = g.files && g.files[GIST_FILE];
-    let text = f ? f.content : "{}";
-    if (f && f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
-    const d = JSON.parse(text || "{}");
+    const j = await api("history/" + encodeURIComponent(v)), d = (j && j.data) || {};
     hist.chars = Object.values(d.chars || {}).filter(c => c && typeof c === "object");
   } catch(e){ hist.chars = []; toast("Non riesco ad aprire questa versione"); }
   hist.busy = false; renderHistory();
@@ -5735,14 +5723,42 @@ function renderHistory(){
     <select id="histPick"><option value="">Scegli data e ora…</option>${opts}</select></label><div style="margin-top:.4rem">${body}</div>
     <p class="muted" style="font-size:.82rem;margin:.5rem 0 0">«Recupera» aggiunge una copia del personaggio com'era allora: la versione attuale non viene toccata.</p>`;
 }
+/* importazione una tantum dal vecchio Gist della v1 */
+async function importFromGist(){
+  const inp = $("#gistToken"), tok = inp ? inp.value.trim() : "";
+  if (!tok){ if (inp) inp.focus(); toast("Incolla il token di GitHub che usavi nella v1"); return; }
+  const GH = "https://api.github.com", FILE = "scheda-dnd5e.json";
+  const gh = async p => { const r = await fetch(GH + p, { cache: "no-store", headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + tok } }); if (!r.ok) throw Object.assign(new Error("GitHub " + r.status), { status: r.status }); return r.json(); };
+  toast("Leggo le schede dal Gist…");
+  try {
+    let id = "";
+    for (let page = 1; page <= 5 && !id; page++){
+      const list = await gh(`/gists?per_page=100&page=${page}`);
+      const g = list.find(x => x.files && x.files[FILE]); if (g) id = g.id;
+      if (list.length < 100) break;
+    }
+    if (!id){ toast("Non ho trovato il Gist della v1 con questo token"); return; }
+    const g = await gh("/gists/" + id), f = g.files[FILE];
+    let text = f.content;
+    if (f.truncated && f.raw_url){ const r = await fetch(f.raw_url, { cache: "no-store" }); text = await r.text(); }
+    const d = JSON.parse(text || "{}");
+    const before = chars.size; conflicts = [];
+    mergeRemote({ chars: d.chars || {}, deleted: d.deleted || {} });
+    lsWrite(); renderSelect(); renderAll(); gistKick(200);
+    if (inp) inp.value = "";
+    toast(`Importati i personaggi dalla v1 (${Math.max(0, chars.size - before)} nuovi). Il token non è stato salvato.`);
+  } catch(e){
+    toast(e.status === 401 ? "GitHub non accetta il token" : e.status === 403 ? "GitHub rifiuta la richiesta (permessi o troppe richieste): riprova più tardi" : "Importazione non riuscita: " + (e.message || e));
+  }
+}
 async function refreshNow(){
   const b = $("#btnRefresh"); if (b){ b.disabled = true; b.textContent = "⟳ Aggiorno…"; }
   try { if (navigator.serviceWorker){ const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.update().catch(() => {}); } } catch(e){}
   if (syncOn()){
     if (SYNC.busy){ for (let i = 0; i < 60 && SYNC.busy; i++) await new Promise(r => setTimeout(r, 100)); }
-    gistEtag = ""; await gistSync();
+    remoteEtag = ""; await gistSync();
     toast(SYNC.err ? SYNC.err : syncChanged ? "Scheda aggiornata con le ultime modifiche" : "Già aggiornata: nessuna modifica dagli altri dispositivi");
-    if (b){ b.disabled = false; b.textContent = "⟳ Aggiorna"; }
+    if (b){ b.disabled = false; b.textContent = "⟳  Aggiorna dagli altri dispositivi"; }
   } else {
     lsWrite(); location.reload();
   }
@@ -5751,40 +5767,41 @@ document.addEventListener("click", e => { if (e.target.closest("#btnRefresh")) r
 function gistKick(ms){ if (!syncOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(gistSync, ms == null ? 600 : ms); }
 function refreshSyncInfo(){
   const el = $("#syncInfo"); if (!el) return;
-  const usage = `<br><span style="font-size:.8rem">Richieste a GitHub da questo dispositivo nell'ultima ora: ${reqLog.length}${rate.left != null ? ` · rimaste all'account: ${rate.left} su ${rate.limit || 5000}` : ""}</span>`;
+  const usage = `<br><span style="font-size:.8rem">Richieste al server da questo dispositivo nell'ultima ora: ${reqLog.length}</span>`;
   el.innerHTML = (SYNC.err ? esc(SYNC.err) + (SYNC.detail ? `<br><span style="font-size:.8rem">Dettaglio tecnico: ${esc(SYNC.detail)}</span>` : "") : esc(SYNC.last ? "Ultima sincronizzazione alle " + new Date(SYNC.last).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + "." : "In attesa della prima sincronizzazione…")) + usage;
 }
 async function syncConnect(){
-  const inp = $("#syncToken"), tok = inp ? inp.value.trim() : "";
-  if (!tok){ if (inp) inp.focus(); toast("Incolla prima il token di GitHub"); return; }
-  SYNC.token = tok; SYNC.gistId = ""; SYNC.last = 0; SYNC.err = ""; syncSave();
-  toast("Collegamento a GitHub…"); await gistSync();
-  if (SYNC.err && !SYNC.gistId){ const m = SYNC.err + (SYNC.detail ? " (" + SYNC.detail + ")" : ""); SYNC.token = ""; SYNC.err = ""; SYNC.detail = ""; syncSave(); setStatus("Salvato su questo dispositivo"); toast("Collegamento non riuscito. " + m); }
+  const inp = $("#syncToken"), code = inp ? inp.value.trim() : "";
+  if (!code){ if (inp) inp.focus(); toast("Scrivi prima il codice di sincronizzazione"); return; }
+  SYNC.code = code; SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; remoteEtag = ""; bases = {}; basesSave(); syncSave();
+  toast("Collegamento al server…"); await gistSync();
+  if (SYNC.err && !SYNC.last){ const m = SYNC.err; SYNC.code = ""; SYNC.err = ""; SYNC.detail = ""; syncSave(); setStatus("Salvato su questo dispositivo"); toast("Collegamento non riuscito. " + m); }
   else toast("Sincronizzazione attiva");
   if (activeTab === "settings") renderPane("settings");
 }
 function syncDisconnect(){
-  SYNC.token = ""; SYNC.gistId = ""; SYNC.last = 0; SYNC.err = ""; syncSave(); bases = {}; basesSave(); hist.list = null; hist.open = "";
+  SYNC.code = ""; SYNC.rev = 0; SYNC.last = 0; SYNC.err = ""; remoteEtag = ""; syncSave(); bases = {}; basesSave(); hist.list = null; hist.open = "";
   toast("Sincronizzazione scollegata: le schede restano su questo dispositivo");
   if (activeTab === "settings") renderPane("settings"); updateStoreInfo();
 }
 function syncCard(){
   if (window.claude) return "";
-  if (SYNC.token) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0 .3rem">Attiva tramite un Gist secret del tuo account GitHub (non elencato, visibile solo a chi ha il link). Apri l'app su un altro dispositivo e collega lo stesso token: le schede si allineano da sole.</p>
+  const importBox = `<details style="margin-top:.9rem"><summary>Importa i personaggi dalla v1 (Gist di GitHub)</summary>
+    <p class="muted" style="font-size:.85rem;margin:.5rem 0">Una volta sola: incolla il token GitHub che usavi nella v1. Leggo il Gist, aggiungo qui i personaggi e poi dimentico il token.</p>
+    <div class="row" style="flex-wrap:wrap"><input type="password" id="gistToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 14rem" aria-label="Token di GitHub della v1">
+    <button class="btn" type="button" data-sync="import">Importa</button></div></details>`;
+  if (!API_OK) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
+    <p style="margin:.5rem 0 0">Da questo indirizzo la sincronizzazione non è disponibile: apri Sbrecia dal sito Cloudflare (l'indirizzo che finisce con <b>pages.dev</b>) e aggiungilo alla schermata Home da lì.</p></div>`;
+  if (SYNC.code) return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
+    <p style="margin:.5rem 0 .3rem">Attiva sul tuo server Cloudflare. Sugli altri dispositivi apri l'app e inserisci lo stesso codice: le schede si allineano da sole.</p>
     <p class="muted" id="syncInfo" style="margin:0 0 .75rem"></p>
     <div class="row" style="flex-wrap:wrap"><button class="btn primary" type="button" data-sync="now">Sincronizza ora</button><button class="btn" type="button" data-sync="history">Ripristina da cronologia</button><button class="btn danger" type="button" data-sync="off">Scollega questo dispositivo</button></div>
-    <div id="histBox"></div></div>`;
+    <div id="histBox"></div>${importBox}</div>`;
   return `<div class="card"><h2>Sincronizzazione tra dispositivi</h2>
-    <p style="margin:.5rem 0">Tieni le stesse schede su iPad, telefono e computer. I dati finiscono in un Gist <b>secret</b> (non elencato) sul tuo account GitHub. Serve farlo una volta per dispositivo:</p>
-    <ol style="margin:0 0 .75rem; padding-left:1.2rem; font-size:.92rem; line-height:1.6">
-      <li>Su GitHub apri <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b> e tocca <b>Generate new token</b>.</li>
-      <li>Dagli un nome e una scadenza lunga. In <b>Account permissions</b> imposta <b>Gists</b> su <b>Read and write</b>. Non serve altro.</li>
-      <li>Genera il token, copialo e incollalo qui sotto. Sugli altri dispositivi usa lo stesso token.</li>
-    </ol>
-    <div class="row" style="flex-wrap:wrap"><input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 16rem" aria-label="Token di GitHub">
+    <p style="margin:.5rem 0">Tieni le stesse schede su iPad, telefono e computer. I dati stanno nel tuo server Cloudflare, protetti dal codice che hai scelto quando l'hai configurato (variabile <b>ACCESS_CODES</b>).</p>
+    <div class="row" style="flex-wrap:wrap"><input type="password" id="syncToken" placeholder="Codice di sincronizzazione" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 16rem" aria-label="Codice di sincronizzazione">
     <button class="btn primary" type="button" data-sync="connect">Collega</button></div>
-    <p class="muted" style="font-size:.82rem;margin:.6rem 0 0">Il token resta salvato solo su questo dispositivo e può leggere e scrivere soltanto i tuoi Gist.</p></div>`;
+    <p class="muted" style="font-size:.82rem;margin:.6rem 0 0">Il codice resta salvato solo su questo dispositivo. Inseriscilo una volta su ogni dispositivo.</p>${importBox}</div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-sync]"); if (!b) return;
@@ -5794,20 +5811,19 @@ document.addEventListener("click", e => {
   else if (k === "off") syncDisconnect();
   else if (k === "history") loadHistory();
   else if (k === "restore") restoreFromRevision(Number(b.dataset.i));
+  else if (k === "import") importFromGist();
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "syncToken") syncConnect(); });
 document.addEventListener("change", e => { if (e.target && e.target.id === "histPick"){ if (e.target.value) openRevision(e.target.value); else { hist.open = ""; renderHistory(); } } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") gistKick(300); else if (syncOn()) gistSync(); });
 window.addEventListener("online", () => gistKick(300));
-/* controllo periodico: veloce mentre usi l'app, più rado quando è ferma o se il limite di GitHub si avvicina */
+/* controllo periodico: veloce mentre usi l'app, più rado quando è ferma */
 let lastUse = Date.now();
 ["pointerdown", "keydown", "input"].forEach(ev => document.addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true }));
 function pollDelay(){
   const idle = Date.now() - lastUse;
-  let d = idle < 120000 ? 8000 : idle < 600000 ? 30000 : 90000;
-  if (reqLog.length > 900) d = Math.max(d, 60000);             /* troppe richieste da questo dispositivo nell'ultima ora */
-  if (rate.left != null && rate.left < 1500) d = Math.max(d, 60000);
-  if (rate.left != null && rate.left < 300) d = Math.max(d, Math.max(120000, rate.reset - Date.now()));
+  let d = idle < 120000 ? 5000 : idle < 600000 ? 20000 : 60000;
+  if (reqLog.length > 1200) d = Math.max(d, 30000);
   return d;
 }
 (function pollLoop(){
