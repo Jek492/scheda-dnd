@@ -458,6 +458,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none
 .fgroup{border-top:1px solid var(--line); padding:.6rem 0}
 .fgroup:first-of-type{border-top:0}
 .card.shape{border:1.5px solid var(--accent)}
+.bthumb{width:44px; height:44px; border-radius:12px; object-fit:cover; flex:none; background:var(--surface2, rgba(127,127,127,.15))}
+.bthumb.big{width:72px; height:72px}
+.bini{display:inline-grid; place-items:center; font-weight:700; color:var(--accent); font-size:1.1rem}
+.bphoto{display:block; border:0; padding:0; background:none; margin:.2rem 0 .7rem; cursor:zoom-in; max-width:100%}
+.bphoto img{display:block; max-width:100%; max-height:320px; border-radius:14px; object-fit:contain}
+.photoview{position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; cursor:zoom-out}
+.photoview img{max-width:100%; max-height:82vh; border-radius:12px; object-fit:contain}
+.photoview p{color:#ddd; margin:.8rem 0 0; font-size:.9rem}
 .warnbox{background:rgba(245,158,11,.15); border:1px solid rgba(245,158,11,.45); border-radius:10px; padding:.55rem .75rem; margin:.5rem 0}
 #btnConflict{height:44px; flex:none; white-space:nowrap}
 .appbar .pillgroup{flex:none}
@@ -4076,22 +4084,31 @@ const initialOf = c => (String((c && c.name) || "").trim()[0] || "?").toUpperCas
 function avatarBtn(cls){
   return `<button type="button" class="avatar ${cls}" data-act="photo" aria-label="${C.photo ? "Cambia la foto del personaggio" : "Aggiungi una foto del personaggio"}" title="Foto del personaggio">${C.photo ? `<img src="${C.photo}" alt="">` : `<span class="avinit">${esc(initialOf(C))}</span>`}</button>`;
 }
-function pickPhoto(){
+let photoTarget = null;
+function pickPhoto(target){
+  photoTarget = target || null;
   let inp = $("#photoFile");
-  if (!inp){ inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.id = "photoFile"; inp.hidden = true; document.body.appendChild(inp); inp.addEventListener("change", () => { const f = inp.files && inp.files[0]; inp.value = ""; if (f) loadPhoto(f); }); }
+  if (!inp){ inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.id = "photoFile"; inp.hidden = true; document.body.appendChild(inp); inp.addEventListener("change", () => { const f = inp.files && inp.files[0]; inp.value = ""; if (f) loadPhoto(f, photoTarget); }); }
   inp.click();
 }
-function loadPhoto(f){
+/* creature: immagine intera (non ritagliata), lato lungo 480 px */
+function loadPhoto(f, target){
   if (!/^image\//.test(f.type || "") && !/\.(jpe?g|png|gif|webp|heic|heif)$/i.test(f.name || "")){ toast("Scegli un'immagine"); return; }
   const url = URL.createObjectURL(f), img = new Image();
   img.onload = () => {
     try {
-      const S = 320, w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h);
-      const cv = document.createElement("canvas"); cv.width = S; cv.height = S;
-      const g = cv.getContext("2d"); g.imageSmoothingQuality = "high";
-      g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, S, S);
-      let d = cv.toDataURL("image/jpeg", 0.82); if (d.length > 90000) d = cv.toDataURL("image/jpeg", 0.65);
-      C.photo = d; markDirty(); renderVitals(); renderPane("skills"); derive(); toast("Foto aggiornata");
+      const w = img.naturalWidth, h = img.naturalHeight, cv = document.createElement("canvas"), g = cv.getContext("2d");
+      if (target && target.beast){
+        const k = Math.min(1, 480 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, cv.width, cv.height);
+      } else {
+        const S = 320, side = Math.min(w, h); cv.width = S; cv.height = S; g.imageSmoothingQuality = "high";
+        g.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, S, S);
+      }
+      let d = cv.toDataURL("image/jpeg", 0.82); if (d.length > 110000) d = cv.toDataURL("image/jpeg", 0.65);
+      if (target && target.beast){
+        const b = C.beasts.find(x => x.id === target.beast); if (b){ b.photo = d; bst.open.add(b.id); markDirty(); renderPane("beasts"); toast("Foto della creatura aggiornata"); }
+      } else { C.photo = d; markDirty(); renderVitals(); renderPane("skills"); derive(); toast("Foto aggiornata"); }
     } catch(e){ toast("Non riesco a leggere questa immagine"); }
     URL.revokeObjectURL(url);
   };
@@ -4322,10 +4339,11 @@ const BEAST_SIZES = ["Minuscola","Piccola","Media","Grande","Enorme","Mastodonti
 function blankBeast(name){
   return { id: uid(), name: name || "Nuova creatura", size: "Media", type: "Bestia", align: "senza allineamento", ac: 10, acNote: "", hp: 1, hpCur: 1, hpDice: "",
     speed: "9 m", ab: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, saves: "", skills: "", resist: "", senses: "", langs: "", cr: "0",
-    traits: "", actions: "", reactions: "", legendary: "", desc: "" };
+    traits: "", actions: "", reactions: "", legendary: "", desc: "", photo: "" };
 }
 function normBeast(b){
   const o = Object.assign(blankBeast(), b); o.ab = Object.assign(blankBeast().ab, b.ab || {});
+  if (typeof o.photo !== "string" || !/^data:image\//.test(o.photo)) o.photo = "";
   if (!o.id) o.id = uid(); ["ac","hp","hpCur"].forEach(k => o[k] = num(o[k]));
   ["name","size","type","align","acNote","hpDice","speed","saves","skills","resist","senses","langs","cr","traits","actions","reactions","legendary","desc"].forEach(k => { if (typeof o[k] !== "string") o[k] = String(o[k] == null ? "" : o[k]); });
   return o;
@@ -4382,6 +4400,7 @@ function statBlock(b, i){
   const sec = (lab, t) => String(t || "").trim() ? `<h4>${lab}</h4>${sbText(t)}` : "";
   const ub = usedBy(b.id);
   return `<div class="sblock">
+    ${b.photo ? `<button type="button" class="bphoto" data-act="beastphotoview" data-id="${esc(b.id)}" aria-label="Ingrandisci la foto di ${esc(b.name)}"><img src="${b.photo}" alt="${esc(b.name)}"></button>` : ""}
     <p class="muted" style="margin:0 0 .4rem"><i>${esc(b.size)} ${esc((b.type || "").toLowerCase())}${b.align ? ", " + esc(b.align) : ""}</i></p>
     ${line("Classe Armatura", num(b.ac) + (b.acNote ? " (" + b.acNote + ")" : ""))}
     <div class="row sbhp"><b>Punti ferita</b> <input type="number" data-p="beasts.${i}.hpCur" value="${num(b.hpCur)}" aria-label="Punti ferita attuali di ${esc(b.name)}"> <span class="muted">/ ${num(b.hp)}${b.hpDice ? " (" + esc(b.hpDice) + ")" : ""}</span>
@@ -4400,7 +4419,9 @@ function beastForm(b, i){
   const f = (lab, k, o = {}) => `<label class="field"${o.wide ? ' style="grid-column:1/-1"' : ""}><span class="label">${lab}</span><input type="${o.type || "text"}" ${p(k)} value="${esc(b[k])}"${o.type === "number" ? ' min="0" inputmode="numeric"' : ""}></label>`;
   const ta = (lab, k, rows, ph) => `<label class="field" style="grid-column:1/-1"><span class="label">${lab}</span><textarea ${p(k)} rows="${rows}" placeholder="${esc(ph || "")}">${esc(b[k])}</textarea></label>`;
   return `<div class="fields" style="margin-top:.4rem">
-    ${f("Nome", "name", { wide: true, redo: true })}
+    <div class="field" style="grid-column:1/-1"><span class="label">Foto</span><div class="row" style="flex-wrap:wrap;gap:.5rem">${b.photo ? `<img class="bthumb big" src="${b.photo}" alt="">` : ""}
+      <button type="button" class="btn small" data-act="beastphoto" data-id="${esc(b.id)}">${b.photo ? "Cambia foto" : "Carica una foto"}</button>${b.photo ? `<button type="button" class="btn small ghost" data-act="beastphotodel" data-id="${esc(b.id)}">Rimuovi foto</button>` : ""}</div></div>
+    ${f("Nome", "name", { wide: true })}
     <label class="field"><span class="label">Taglia</span><select ${p("size")}>${BEAST_SIZES.map(z => `<option${z === b.size ? " selected" : ""}>${z}</option>`).join("")}</select></label>
     ${f("Tipo", "type", { redo: true })}${f("Allineamento", "align")}${f("Grado di sfida", "cr", { redo: true })}
     ${f("Classe Armatura", "ac", { type: "number", redo: true })}${f("Note CA", "acNote")}
@@ -4416,7 +4437,7 @@ function beastForm(b, i){
 function beastRow(b, i){
   const open = bst.open.has(b.id), edit = bst.edit === b.id, active = C.form && C.form.id === b.id;
   return `<details class="beast" data-bid="${esc(b.id)}"${open ? " open" : ""}>
-    <summary><div class="bname"><b>${esc(b.name || "Senza nome")}</b>${active ? ' <span class="badge">Trasformato</span>' : ""}<div class="muted bmeta">${esc(beastMeta(b))}</div></div></summary>
+    <summary>${b.photo ? `<img class="bthumb" src="${b.photo}" alt="">` : `<span class="bthumb bini" aria-hidden="true">${esc((b.name || "?").trim().charAt(0).toUpperCase() || "?")}</span>`}<div class="bname"><b>${esc(b.name || "Senza nome")}</b>${active ? ' <span class="badge">Trasformato</span>' : ""}<div class="muted bmeta">${esc(beastMeta(b))}</div></div></summary>
     ${edit ? beastForm(b, i) : statBlock(b, i)}
     <div class="row" style="flex-wrap:wrap;margin-top:.6rem">
       <button type="button" class="btn small${edit ? " primary" : ""}" data-act="beastedit" data-id="${esc(b.id)}">${edit ? "✓ Fine modifica" : "Modifica"}</button>
@@ -4432,6 +4453,7 @@ function refreshBeastHead(i){
   const d = $(`details.beast[data-bid="${CSS.escape(b.id)}"]`); if (!d) return;
   const n = $(".bname > b", d), m = $(".bmeta", d);
   if (n) n.textContent = b.name || "Senza nome"; if (m) m.textContent = beastMeta(b);
+  const ini = $(".bini", d); if (ini) ini.textContent = (b.name || "?").trim().charAt(0).toUpperCase() || "?";
 }
 function srdOptions(){ return SRD_BEASTS.map((r, i) => `<option value="srd:${i}">${esc(r[0])} · GS ${r[10]}</option>`).join(""); }
 function paneBeasts(){
@@ -4472,7 +4494,7 @@ function shapeCard(){
   const b = C.form && beastById(C.form.id); if (!b) return "";
   const hp = num(C.form.hp), pct = Math.max(0, Math.min(100, Math.round(hp / Math.max(1, num(b.hp)) * 100)));
   return `<div class="card shape"><div class="head"><h2>Trasformato in ${esc(b.name)}</h2><button type="button" class="btn small" data-act="shapeoff">Torna normale</button></div>
-    <p class="muted" style="margin:.3rem 0 .6rem">${esc(beastMeta(b))} · ${esc(b.speed)}</p>
+    <div class="row" style="gap:.7rem;margin:.3rem 0 .6rem;align-items:center">${b.photo ? `<button type="button" class="bphoto" style="margin:0" data-act="beastphotoview" data-id="${esc(b.id)}" aria-label="Ingrandisci la foto"><img class="bthumb big" src="${b.photo}" alt=""></button>` : ""}<p class="muted" style="margin:0">${esc(beastMeta(b))} · ${esc(b.speed)}</p></div>
     <div class="row" style="flex-wrap:wrap;gap:.5rem"><b>PF della forma</b><input type="number" data-p="form.hp" data-redo="dash" value="${hp}" style="width:5rem" aria-label="Punti ferita della forma"><span class="muted">/ ${num(b.hp)}</span>
       <input type="number" id="shapeAmt" placeholder="n." min="0" style="width:4.5rem" aria-label="Quantità">
       <button type="button" class="btn small danger" data-act="shapedmg">Danni</button><button type="button" class="btn small" data-act="shapeheal">Cura</button></div>
@@ -4514,6 +4536,14 @@ function beastAct(act, t){
     }
     case "beasthpfull": { const b = beastById(id); if (b){ b.hpCur = num(b.hp); renderPane("beasts"); markDirty(); } return true; }
     case "beastopen": { openBeast(id); return true; }
+    case "beastphoto": { pickPhoto({ beast: id }); return true; }
+    case "beastphotodel": { const b = beastById(id); if (b){ b.photo = ""; markDirty(); renderPane("beasts"); toast("Foto rimossa"); } return true; }
+    case "beastphotoview": {
+      const b = beastById(id); if (!b || !b.photo) return true;
+      const o = document.createElement("div"); o.className = "photoview"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "Foto di " + b.name);
+      o.innerHTML = `<img src="${b.photo}" alt="${esc(b.name)}"><p>${esc(b.name)} · tocca per chiudere</p>`;
+      o.addEventListener("click", () => o.remove()); document.body.appendChild(o); return true;
+    }
     case "shapeon": { const b = beastById(id); if (!b) return true; C.form = { id, hp: num(b.hp) }; renderPane("dash"); markDirty(); toast("Trasformato in " + b.name + ": PF della forma nel Riepilogo"); return true; }
     case "shapeoff": { C.form = null; renderPane("dash"); markDirty(); toast("Tornato alla forma normale"); return true; }
     case "shapedmg": case "shapeheal": {
