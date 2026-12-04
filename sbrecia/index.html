@@ -424,6 +424,40 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent); outline:none
 .seg button.on{background:var(--accent); color:#fff}
 .mono{font-family:ui-monospace,Menlo,monospace; font-size:1.05em}
 #admBox .crow{flex-wrap:wrap; gap:.5rem}
+.beast{border-top:1px solid var(--line); padding:.55rem 0}
+.beast:first-child{border-top:0}
+.beast>summary{cursor:pointer; list-style:none; display:flex; align-items:center; gap:.5rem}
+.beast>summary::-webkit-details-marker{display:none}
+.beast>summary::before{content:"›"; font-size:1.4rem; line-height:1; color:var(--muted, #888); transition:transform .15s; width:.8rem}
+.beast[open]>summary::before{transform:rotate(90deg)}
+.bname{min-width:0; flex:1}
+.bmeta{font-size:.82rem}
+.sblock{margin-top:.5rem; line-height:1.45}
+.sblock p{margin:.25rem 0}
+.sblock h4{margin:.8rem 0 .2rem; padding-bottom:.15rem; border-bottom:1px solid var(--accent); color:var(--accent); font-size:.95rem}
+.sbab{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.3rem; margin:.5rem 0; text-align:center}
+.sbab div{background:var(--surface2, rgba(127,127,127,.12)); border-radius:10px; padding:.3rem .1rem; display:flex; flex-direction:column; font-size:.82rem}
+.sbab b{font-size:.72rem; letter-spacing:.04em}
+.sbhp{gap:.4rem; flex-wrap:wrap; margin:.25rem 0}
+.sbhp input{width:4.5rem}
+.sbsec{margin-top:.5rem}
+.sbabed{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.35rem}
+.sbabed label{display:flex; flex-direction:column; align-items:center; font-size:.75rem; font-weight:600; gap:.15rem}
+.sbabed input{text-align:center; padding-left:.2rem; padding-right:.2rem}
+@media (max-width:420px){ .sbab, .sbabed{grid-template-columns:repeat(3,minmax(0,1fr))} }
+.forms{margin-top:.6rem}
+.forms .formPick{margin-top:.35rem; max-width:22rem}
+.fchips{display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.3rem}
+.fchip{display:inline-flex; align-items:stretch; border-radius:999px; background:var(--surface2, rgba(127,127,127,.15)); overflow:hidden}
+.fchip button{border:0; background:transparent; color:inherit; font:inherit; font-size:.85rem; padding:.3rem .55rem; cursor:pointer; min-height:34px}
+.fchip button+button{border-left:1px solid var(--line)}
+.fchip.on{background:color-mix(in srgb, var(--accent) 25%, transparent)}
+.fchips.mini{margin:.25rem 0 .1rem 2.2rem}
+.fmini{border:0; border-radius:999px; background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--accent); font:inherit; font-size:.78rem; font-weight:600; padding:.18rem .6rem; cursor:pointer}
+.fmini.on{background:var(--accent); color:#fff}
+.fgroup{border-top:1px solid var(--line); padding:.6rem 0}
+.fgroup:first-of-type{border-top:0}
+.card.shape{border:1.5px solid var(--accent)}
 .warnbox{background:rgba(245,158,11,.15); border:1px solid rgba(245,158,11,.45); border-radius:10px; padding:.55rem .75rem; margin:.5rem 0}
 #btnConflict{height:44px; flex:none; white-space:nowrap}
 .appbar .pillgroup{flex:none}
@@ -587,6 +621,7 @@ body.touch .hpnums input.hpcur,body.tab-l #side .hpnums input.hpcur{font-size:2.
     <div class="pane" id="pane-spells" hidden></div>
     <div class="pane" id="pane-feats" hidden></div>
     <div class="pane" id="pane-inv" hidden></div>
+    <div class="pane" id="pane-beasts" hidden></div>
     <div class="pane" id="pane-settings" hidden></div>
   </main>
 </div>
@@ -3716,6 +3751,7 @@ function blankChar(name){
     attacks: [], spellAbility: "int", spellBonus: 0, slots, pactUsed: 0, arcanum: {}, res: {}, customRes: [], spells: [],
     inventory: [], coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
     languages: "", features: "", traits: "", ideals: "", bonds: "", flaws: "", notes: "", log: [],
+    beasts: [], formGroups: [], form: null,
     isExample: false, rev: "", updatedAt: 0
   };
 }
@@ -3760,7 +3796,11 @@ function normalize(raw){
   c.coins = Object.assign({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, r.coins || {});
   const sl = blankChar().slots; SLOT_LEVELS.forEach(l => { if (r.slots && r.slots[l]) sl[l] = Object.assign(sl[l], r.slots[l]); });
   c.slots = sl;
-  ["attacks","spells","inventory","log","conditions","customRes","feats"].forEach(k => { if (!Array.isArray(c[k])) c[k] = []; });
+  ["attacks","spells","inventory","log","conditions","customRes","feats","beasts","formGroups"].forEach(k => { if (!Array.isArray(c[k])) c[k] = []; });
+  c.beasts = c.beasts.filter(b => b && typeof b === "object").map(b => normBeast(b));
+  c.formGroups.forEach(g => { if (!g.id) g.id = uid(); if (typeof g.name !== "string") g.name = ""; });
+  [c.spells, c.feats, c.formGroups].forEach(list => list.forEach(x => { if (x && !Array.isArray(x.forms)) x.forms = []; }));
+  if (!c.form || typeof c.form !== "object" || !c.beasts.some(b => b.id === c.form.id)) c.form = null;
   if (!c.res || typeof c.res !== "object") c.res = {};
   if (!c.arcanum || typeof c.arcanum !== "object") c.arcanum = {};
   c.customRes.forEach(x => { if (!x.id) x.id = uid(); });
@@ -3800,6 +3840,7 @@ const IC = {
   spells: SVG('<path d="M4 20 15 9M13.5 7.5l3 3"/><path class="ic-fill" d="M18 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9zM7 3.5l.6 1.4 1.4.6-1.4.6L7 7.5l-.6-1.4L5 5.5l1.4-.6zM19.5 13l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>'),
   feats: SVG('<path d="M9 6h11.5M9 12h11.5M9 18h11.5"/><path class="ic-fill" d="M4.5 4.6l.5 1 1.1.2-.8.8.2 1.1-1-.5-1 .5.2-1.1-.8-.8 1.1-.2zM4.5 10.6l.5 1 1.1.2-.8.8.2 1.1-1-.5-1 .5.2-1.1-.8-.8 1.1-.2zM4.5 16.6l.5 1 1.1.2-.8.8.2 1.1-1-.5-1 .5.2-1.1-.8-.8 1.1-.2z"/>'),
   inv: SVG('<path class="ic-fill" d="M5 8.5h14l-1 11.2a2 2 0 0 1-2 1.8H8a2 2 0 0 1-2-1.8z"/><path d="M8.8 8.5V7a3.2 3.2 0 0 1 6.4 0v1.5"/>'),
+  beasts: SVG('<path class="ic-fill" d="M12 12.5c-2.6 0-5 2.6-5 5 0 1.6 1.3 2.6 2.8 2.6.9 0 1.5-.4 2.2-.4s1.3.4 2.2.4c1.5 0 2.8-1 2.8-2.6 0-2.4-2.4-5-5-5z"/><ellipse cx="6" cy="10" rx="1.9" ry="2.4"/><ellipse cx="18" cy="10" rx="1.9" ry="2.4"/><ellipse cx="9.3" cy="5.6" rx="1.9" ry="2.5"/><ellipse cx="14.7" cy="5.6" rx="1.9" ry="2.5"/>'),
   settings: SVG('<circle cx="12" cy="12" r="3.2"/>'),
   shield: SVG('<path d="M12 2.8 4.5 5.6v5.6c0 4.6 3.1 8.7 7.5 10 4.4-1.3 7.5-5.4 7.5-10V5.6z"/>', ' stroke-width="1.2"'),
   bolt: SVG('<path d="M13.2 2.5 4.8 13.4h6.2l-1.2 8.1 8.4-10.9H12z"/>', ' stroke-width="1.2"'),
@@ -3823,10 +3864,10 @@ let saving = false, saveTimer = 0;
 let settingsDirty = false, lastSavedAt = 0, dlAvail = false;
 const defaultTheme = () => ({ mode: "system", preset: "default", custom: "#2b5f73", light: {}, dark: {}, zoom: 1, names: {}, layout: {}, half: {}, collapsed: [], tabOrder: ["combat","skills","spells","notes"], saved: [], hiddenPresets: [] });
 let theme = defaultTheme();
-const TAB_LABELS = { dash: "Riepilogo", sheet: "Scheda", spells: "Incantesimi", feats: "Privilegi", inv: "Inventario", settings: "Impostazioni" };
+const TAB_LABELS = { dash: "Riepilogo", sheet: "Scheda", spells: "Incantesimi", feats: "Privilegi", inv: "Inventario", beasts: "Bestiario", settings: "Impostazioni" };
 const tabLabel = n => (theme.names && theme.names["tab:" + n]) || TAB_LABELS[n];
 function tabOrder(){
-  const base = ["dash","sheet","spells","feats","inv"];
+  const base = ["dash","sheet","spells","feats","inv","beasts"];
   const o = (Array.isArray(theme.sbTabs) ? theme.sbTabs : []).filter((x, i, a) => base.includes(x) && a.indexOf(x) === i);
   base.forEach(x => { if (!o.includes(x)) o.push(x); });
   return o;
@@ -4173,7 +4214,7 @@ function paneDash(){
       <input type="number" data-p="attacks.${i}.weight" value="${num(a.weight)}" min="0" step="0.1" inputmode="decimal" aria-label="Peso in chilogrammi">
       <button type="button" class="btn small ghost" data-act="del" data-list="attacks" data-i="${i}" aria-label="Rimuovi attacco">✕</button>
     </div>`).join("");
-  return `
+  return `${shapeCard()}
   ${restCard()}${resCard()}
     <div class="card" id="deathBox">
       <h2>Tiri salvezza contro morte</h2>
@@ -4274,6 +4315,223 @@ function paneSkills(){
 `;
 }
 function paneInv(){ return `${invCard()}${armorCard()}${coinsCard()}`; }
+
+/* ---------- bestiario e trasformazioni ---------- */
+const ABK = ["str","dex","con","int","wis","cha"], ABL = { str: "FOR", dex: "DES", con: "COS", int: "INT", wis: "SAG", cha: "CAR" };
+const BEAST_SIZES = ["Minuscola","Piccola","Media","Grande","Enorme","Mastodontica"];
+function blankBeast(name){
+  return { id: uid(), name: name || "Nuova creatura", size: "Media", type: "Bestia", align: "senza allineamento", ac: 10, acNote: "", hp: 1, hpCur: 1, hpDice: "",
+    speed: "9 m", ab: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, saves: "", skills: "", resist: "", senses: "", langs: "", cr: "0",
+    traits: "", actions: "", reactions: "", legendary: "", desc: "" };
+}
+function normBeast(b){
+  const o = Object.assign(blankBeast(), b); o.ab = Object.assign(blankBeast().ab, b.ab || {});
+  if (!o.id) o.id = uid(); ["ac","hp","hpCur"].forEach(k => o[k] = num(o[k]));
+  ["name","size","type","align","acNote","hpDice","speed","saves","skills","resist","senses","langs","cr","traits","actions","reactions","legendary","desc"].forEach(k => { if (typeof o[k] !== "string") o[k] = String(o[k] == null ? "" : o[k]); });
+  return o;
+}
+/* alcune bestie del System Reference Document 5.1 (CC BY 4.0), distanze in metri */
+const SRD_BEASTS = [
+  ["Gatto","Minuscola",12,"",2,"1d4","12 m, scalare 9 m",[3,15,10,3,12,7],"Percezione +3, Furtività +4","Percezione passiva 13","0","Olfatto acuto. Il gatto ha vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.","Artigli. Attacco con arma in mischia: +0 a colpire, portata 1,5 m, un bersaglio. Colpito: 1 danno tagliente."],
+  ["Gufo","Minuscola",11,"",1,"1d4−1","1,5 m, volare 18 m",[3,13,8,2,12,7],"Percezione +3, Furtività +3","Scurovisione 36 m, Percezione passiva 13","0","Sorvolo. Il gufo non provoca attacchi di opportunità quando vola fuori dalla portata di un nemico.\nUdito e vista acuti. Il gufo ha vantaggio alle prove di Saggezza (Percezione) basate su udito o vista.","Artigli. Attacco con arma in mischia: +3 a colpire, portata 1,5 m, un bersaglio. Colpito: 1 danno tagliente."],
+  ["Ragno","Minuscola",12,"",1,"1d4−1","6 m, scalare 6 m",[2,14,8,1,10,2],"Furtività +4","Scurovisione 9 m, Percezione passiva 10","0","Movimento del ragno. Può scalare superfici difficili, anche a testa in giù sul soffitto, senza prove di caratteristica.\nSenso della ragnatela. Quando tocca una ragnatela conosce la posizione esatta di ogni altra creatura in contatto con la stessa ragnatela.\nCamminare sulle ragnatele. Ignora le restrizioni al movimento causate dalle ragnatele.","Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, una creatura. Colpito: 1 danno perforante, e il bersaglio deve superare un tiro salvezza su Costituzione CD 9 o subire 1d4 danni da veleno."],
+  ["Lupo","Media",13,"armatura naturale",11,"2d8+2","12 m",[12,15,12,3,12,6],"Percezione +3, Furtività +4","Percezione passiva 13","1/4","Udito e olfatto acuti. Vantaggio alle prove di Saggezza (Percezione) basate su udito o olfatto.\nTattiche del branco. Vantaggio ai tiri per colpire contro una creatura se almeno un alleato del lupo entro 1,5 m dal bersaglio non è incapacitato.","Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 7 (2d4+2) danni perforanti. Se il bersaglio è una creatura, deve superare un tiro salvezza su Forza CD 11 o cadere prono."],
+  ["Pantera","Media",12,"",13,"3d8","15 m, scalare 12 m",[14,15,10,3,14,7],"Percezione +4, Furtività +6","Percezione passiva 14","1/4","Olfatto acuto. Vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.\nBalzo. Se si muove di almeno 6 m in linea retta verso una creatura e la colpisce con un artiglio nello stesso turno, il bersaglio deve superare un tiro salvezza su Forza CD 12 o cadere prono. Se è prono, la pantera può fare un attacco di morso come azione bonus.","Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 5 (1d6+2) danni perforanti.\nArtiglio. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 4 (1d4+2) danni taglienti."],
+  ["Cavallo da galoppo","Grande",10,"",13,"2d10+2","18 m",[16,10,12,2,11,7],"","Percezione passiva 10","1/4","","Zoccoli. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 8 (2d4+3) danni contundenti."],
+  ["Orso nero","Media",11,"armatura naturale",19,"3d8+6","12 m, scalare 9 m",[15,10,14,2,12,7],"Percezione +3","Percezione passiva 13","1/2","Olfatto acuto. Vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.","Multiattacco. L'orso fa due attacchi: uno con il morso e uno con gli artigli.\nMorso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 5 (1d6+2) danni perforanti.\nArtigli. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 7 (2d4+2) danni taglienti."],
+  ["Scimmia","Media",12,"",19,"3d8+6","9 m, scalare 9 m",[16,14,14,6,12,7],"Atletica +5, Percezione +3","Percezione passiva 13","1/2","","Multiattacco. La scimmia fa due attacchi con i pugni.\nPugno. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 6 (1d6+3) danni contundenti.\nMasso. Attacco con arma a distanza: +5 a colpire, gittata 7,5/15 m, un bersaglio. Colpito: 6 (1d6+3) danni contundenti."],
+  ["Coccodrillo","Grande",12,"armatura naturale",19,"3d10+3","6 m, nuotare 9 m",[15,10,13,2,10,5],"Furtività +2","Percezione passiva 10","1/2","Trattenere il respiro. Può trattenere il respiro per 15 minuti.","Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, una creatura. Colpito: 7 (1d10+2) danni perforanti, e il bersaglio è afferrato (CD 12 per sfuggire). Finché è afferrato è trattenuto, e il coccodrillo non può mordere un altro bersaglio."],
+  ["Orso bruno","Grande",11,"armatura naturale",34,"4d10+12","12 m, scalare 9 m",[19,10,16,2,13,7],"Percezione +3","Percezione passiva 13","1","Olfatto acuto. Vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.","Multiattacco. L'orso fa due attacchi: uno con il morso e uno con gli artigli.\nMorso. Attacco con arma in mischia: +6 a colpire, portata 1,5 m, un bersaglio. Colpito: 8 (1d8+4) danni perforanti.\nArtigli. Attacco con arma in mischia: +6 a colpire, portata 1,5 m, un bersaglio. Colpito: 11 (2d6+4) danni taglienti."],
+  ["Lupo crudele","Grande",14,"armatura naturale",37,"5d10+10","15 m",[17,15,15,3,12,7],"Percezione +3, Furtività +4","Percezione passiva 13","1","Udito e olfatto acuti. Vantaggio alle prove di Saggezza (Percezione) basate su udito o olfatto.\nTattiche del branco. Vantaggio ai tiri per colpire contro una creatura se almeno un alleato del lupo entro 1,5 m dal bersaglio non è incapacitato.","Morso. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 10 (2d6+3) danni perforanti. Se il bersaglio è una creatura, deve superare un tiro salvezza su Forza CD 13 o cadere prono."],
+  ["Ragno gigante","Grande",14,"armatura naturale",26,"4d10+4","9 m, scalare 9 m",[14,16,12,2,11,4],"Furtività +7","Vista cieca 3 m, scurovisione 18 m, Percezione passiva 10","1","Movimento del ragno. Può scalare superfici difficili, anche a testa in giù sul soffitto, senza prove di caratteristica.\nSenso della ragnatela. Quando tocca una ragnatela conosce la posizione esatta di ogni altra creatura in contatto con la stessa ragnatela.\nCamminare sulle ragnatele. Ignora le restrizioni al movimento causate dalle ragnatele.","Morso. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, una creatura. Colpito: 7 (1d8+3) danni perforanti, e il bersaglio deve fare un tiro salvezza su Costituzione CD 11: 9 (2d8) danni da veleno se fallisce, la metà se riesce.\nRagnatela (ricarica 5–6). Attacco con arma a distanza: +5 a colpire, gittata 9/18 m, una creatura. Colpito: il bersaglio è trattenuto dalla ragnatela. Può liberarsi con una prova di Forza CD 12. La ragnatela ha CA 10, 5 punti ferita, vulnerabilità al fuoco e immunità a danni contundenti, da veleno e psichici."],
+  ["Aquila gigante","Grande",13,"",26,"4d10+4","3 m, volare 24 m",[16,17,13,8,14,10],"Percezione +4","Percezione passiva 14","1","Vista acuta. Vantaggio alle prove di Saggezza (Percezione) basate sulla vista.","Multiattacco. L'aquila fa due attacchi: uno con il becco e uno con gli artigli.\nBecco. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 6 (1d6+3) danni perforanti.\nArtigli. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 10 (2d6+3) danni taglienti.", "Aquila gigante; capisce Comune e Auran ma non li parla"],
+  ["Rospo gigante","Grande",11,"",39,"6d10+6","6 m, nuotare 12 m",[15,13,13,2,10,3],"","Scurovisione 9 m, Percezione passiva 10","1","Anfibio. Può respirare aria e acqua.\nSalto da fermo. Salta fino a 6 m in lungo e 3 m in alto, con o senza rincorsa.","Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m, un bersaglio. Colpito: 7 (1d10+2) danni perforanti più 5 (1d10) danni da veleno, e il bersaglio è afferrato (CD 13 per sfuggire). Finché è afferrato è trattenuto, e il rospo non può mordere un altro bersaglio.\nInghiottire. Il rospo fa un attacco di morso contro una creatura Media o più piccola che sta afferrando. Se colpisce, la inghiotte e la presa finisce. La creatura inghiottita è accecata e trattenuta, ha copertura totale e subisce 10 (3d6) danni da acido all'inizio di ogni turno del rospo. Il rospo può avere inghiottita una sola creatura alla volta. Se il rospo muore, la creatura non è più trattenuta e può uscire usando 1,5 m di movimento, uscendo prona."],
+  ["Tigre","Grande",12,"",37,"5d10+10","12 m",[17,15,14,3,12,8],"Percezione +3, Furtività +6","Scurovisione 18 m, Percezione passiva 13","1","Olfatto acuto. Vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.\nBalzo. Se si muove di almeno 6 m in linea retta verso una creatura e la colpisce con un artiglio nello stesso turno, il bersaglio deve superare un tiro salvezza su Forza CD 13 o cadere prono. Se è prono, la tigre può fare un attacco di morso come azione bonus.","Morso. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 8 (1d10+3) danni perforanti.\nArtiglio. Attacco con arma in mischia: +5 a colpire, portata 1,5 m, un bersaglio. Colpito: 7 (1d8+3) danni taglienti."],
+  ["Orso polare","Grande",12,"armatura naturale",42,"5d10+15","12 m, nuotare 9 m",[20,10,16,2,13,7],"Percezione +3","Percezione passiva 13","2","Olfatto acuto. Vantaggio alle prove di Saggezza (Percezione) basate sull'olfatto.","Multiattacco. L'orso fa due attacchi: uno con il morso e uno con gli artigli.\nMorso. Attacco con arma in mischia: +7 a colpire, portata 1,5 m, un bersaglio. Colpito: 9 (1d8+5) danni perforanti.\nArtigli. Attacco con arma in mischia: +7 a colpire, portata 1,5 m, un bersaglio. Colpito: 12 (2d6+5) danni taglienti."],
+  ["Squalo cacciatore","Grande",12,"armatura naturale",45,"6d10+12","0 m, nuotare 12 m",[18,13,15,1,10,4],"Percezione +2","Vista cieca 9 m, Percezione passiva 12","2","Frenesia del sangue. Vantaggio ai tiri per colpire in mischia contro qualsiasi creatura che non ha tutti i punti ferita.\nRespirare sott'acqua. Può respirare solo sott'acqua.","Morso. Attacco con arma in mischia: +6 a colpire, portata 1,5 m, un bersaglio. Colpito: 13 (2d8+4) danni perforanti."]
+];
+function srdBeast(i){
+  const r = SRD_BEASTS[i]; if (!r) return null;
+  const b = blankBeast(r[0]);
+  Object.assign(b, { size: r[1], ac: r[2], acNote: r[3], hp: r[4], hpCur: r[4], hpDice: r[5], speed: r[6], skills: r[8], senses: r[9], cr: r[10], traits: r[11], actions: r[12], langs: r[13] || "—" });
+  ABK.forEach((k, j) => b.ab[k] = r[7][j]);
+  if (r[0] === "Aquila gigante") b.align = "neutrale buono";
+  return b;
+}
+const bst = { q: "", open: new Set(), edit: "" };
+const beastById = id => C.beasts.find(b => b.id === id);
+const beastIdx = id => C.beasts.findIndex(b => b.id === id);
+function beastMeta(b){ return [b.size + " " + (b.type || "").toLowerCase(), "GS " + (b.cr || "—"), "CA " + num(b.ac), "PF " + num(b.hp)].join(" · "); }
+/* testo a righe: "Nome. descrizione" diventa nome in grassetto */
+function sbText(t){
+  return String(t || "").split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = /^([^.:]{1,60}[.:])\s+(.*)$/.exec(x);
+    return m ? `<p><b><i>${esc(m[1])}</i></b> ${esc(m[2])}</p>` : `<p>${esc(x)}</p>`;
+  }).join("");
+}
+function usedBy(id){
+  const out = [];
+  C.spells.forEach(x => { if ((x.forms || []).includes(id)) out.push(x.name || "Incantesimo"); });
+  C.feats.forEach(x => { if ((x.forms || []).includes(id)) out.push(x.name || "Talento"); });
+  C.formGroups.forEach(x => { if ((x.forms || []).includes(id)) out.push(x.name || "Trasformazioni"); });
+  return out;
+}
+function statBlock(b, i){
+  const abil = ABK.map(k => `<div><b>${ABL[k]}</b><span>${num(b.ab[k])} (${sgn(mod(b.ab[k]))})</span></div>`).join("");
+  const line = (lab, v) => v ? `<p><b>${lab}</b> ${esc(v)}</p>` : "";
+  const sec = (lab, t) => String(t || "").trim() ? `<h4>${lab}</h4>${sbText(t)}` : "";
+  const ub = usedBy(b.id);
+  return `<div class="sblock">
+    <p class="muted" style="margin:0 0 .4rem"><i>${esc(b.size)} ${esc((b.type || "").toLowerCase())}${b.align ? ", " + esc(b.align) : ""}</i></p>
+    ${line("Classe Armatura", num(b.ac) + (b.acNote ? " (" + b.acNote + ")" : ""))}
+    <div class="row sbhp"><b>Punti ferita</b> <input type="number" data-p="beasts.${i}.hpCur" value="${num(b.hpCur)}" aria-label="Punti ferita attuali di ${esc(b.name)}"> <span class="muted">/ ${num(b.hp)}${b.hpDice ? " (" + esc(b.hpDice) + ")" : ""}</span>
+      <button type="button" class="btn small ghost" data-act="beasthpfull" data-id="${esc(b.id)}">Pieni</button></div>
+    ${line("Velocità", b.speed)}
+    <div class="sbab">${abil}</div>
+    ${line("Tiri salvezza", b.saves)}${line("Abilità", b.skills)}${line("Resistenze e immunità", b.resist)}${line("Sensi", b.senses)}${line("Linguaggi", b.langs)}${line("Grado di sfida", b.cr)}
+    ${String(b.traits || "").trim() ? `<div class="sbsec">${sbText(b.traits)}</div>` : ""}
+    ${sec("Azioni", b.actions)}${sec("Reazioni", b.reactions)}${sec("Azioni leggendarie", b.legendary)}
+    ${String(b.desc || "").trim() ? `<h4>Descrizione</h4><div class="sdesc">${esc(b.desc)}</div>` : ""}
+    ${ub.length ? `<p class="muted" style="font-size:.85rem;margin-top:.6rem">Forma di: ${ub.map(esc).join(", ")}</p>` : ""}
+  </div>`;
+}
+function beastForm(b, i){
+  const p = k => `data-p="beasts.${i}.${k}"`;
+  const f = (lab, k, o = {}) => `<label class="field"${o.wide ? ' style="grid-column:1/-1"' : ""}><span class="label">${lab}</span><input type="${o.type || "text"}" ${p(k)} value="${esc(b[k])}"${o.type === "number" ? ' min="0" inputmode="numeric"' : ""}></label>`;
+  const ta = (lab, k, rows, ph) => `<label class="field" style="grid-column:1/-1"><span class="label">${lab}</span><textarea ${p(k)} rows="${rows}" placeholder="${esc(ph || "")}">${esc(b[k])}</textarea></label>`;
+  return `<div class="fields" style="margin-top:.4rem">
+    ${f("Nome", "name", { wide: true, redo: true })}
+    <label class="field"><span class="label">Taglia</span><select ${p("size")}>${BEAST_SIZES.map(z => `<option${z === b.size ? " selected" : ""}>${z}</option>`).join("")}</select></label>
+    ${f("Tipo", "type", { redo: true })}${f("Allineamento", "align")}${f("Grado di sfida", "cr", { redo: true })}
+    ${f("Classe Armatura", "ac", { type: "number", redo: true })}${f("Note CA", "acNote")}
+    ${f("Punti ferita massimi", "hp", { type: "number", redo: true })}${f("Dadi vita", "hpDice")}
+    ${f("Velocità", "speed", { wide: true })}
+    <div class="field" style="grid-column:1/-1"><span class="label">Caratteristiche</span><div class="sbabed">${ABK.map(k => `<label><span>${ABL[k]}</span><input type="number" data-p="beasts.${i}.ab.${k}" value="${num(b.ab[k])}" min="1" max="30" inputmode="numeric" aria-label="${ABL[k]}"></label>`).join("")}</div></div>
+    ${f("Tiri salvezza", "saves", { wide: true })}${f("Abilità", "skills", { wide: true })}${f("Resistenze e immunità", "resist", { wide: true })}${f("Sensi", "senses", { wide: true })}${f("Linguaggi", "langs", { wide: true })}
+    ${ta("Tratti (una riga ciascuno: «Nome. descrizione»)", "traits", 3, "Olfatto acuto. Vantaggio alle prove di Percezione basate sull'olfatto.")}
+    ${ta("Azioni", "actions", 4, "Morso. Attacco con arma in mischia: +4 a colpire, portata 1,5 m. Colpito: 7 (2d4+2) danni perforanti.")}
+    ${ta("Reazioni", "reactions", 2)}${ta("Azioni leggendarie", "legendary", 2)}${ta("Descrizione e note", "desc", 3, "Aspetto, comportamento, dove l'hai incontrata…")}
+  </div>`;
+}
+function beastRow(b, i){
+  const open = bst.open.has(b.id), edit = bst.edit === b.id, active = C.form && C.form.id === b.id;
+  return `<details class="beast" data-bid="${esc(b.id)}"${open ? " open" : ""}>
+    <summary><div class="bname"><b>${esc(b.name || "Senza nome")}</b>${active ? ' <span class="badge">Trasformato</span>' : ""}<div class="muted bmeta">${esc(beastMeta(b))}</div></div></summary>
+    ${edit ? beastForm(b, i) : statBlock(b, i)}
+    <div class="row" style="flex-wrap:wrap;margin-top:.6rem">
+      <button type="button" class="btn small${edit ? " primary" : ""}" data-act="beastedit" data-id="${esc(b.id)}">${edit ? "✓ Fine modifica" : "Modifica"}</button>
+      ${active ? `<button type="button" class="btn small" data-act="shapeoff">Torna normale</button>` : `<button type="button" class="btn small" data-act="shapeon" data-id="${esc(b.id)}">Trasformati</button>`}
+      <button type="button" class="btn small" data-act="beastdup" data-id="${esc(b.id)}">Duplica</button>
+      <button type="button" class="btn small danger" data-act="beastdel" data-id="${esc(b.id)}">Elimina</button>
+    </div>
+  </details>`;
+}
+/* aggiorna nome e riepilogo della creatura senza ridisegnare (il campo in modifica resta al suo posto) */
+function refreshBeastHead(i){
+  const b = C.beasts[i]; if (!b) return;
+  const d = $(`details.beast[data-bid="${CSS.escape(b.id)}"]`); if (!d) return;
+  const n = $(".bname > b", d), m = $(".bmeta", d);
+  if (n) n.textContent = b.name || "Senza nome"; if (m) m.textContent = beastMeta(b);
+}
+function srdOptions(){ return SRD_BEASTS.map((r, i) => `<option value="srd:${i}">${esc(r[0])} · GS ${r[10]}</option>`).join(""); }
+function paneBeasts(){
+  const q = fold(bst.q).trim();
+  const list = C.beasts.map((b, i) => ({ b, i })).filter(x => !q || fold(x.b.name + " " + x.b.type).includes(q))
+    .sort((a, b) => fold(a.b.name).localeCompare(fold(b.b.name))).map(x => beastRow(x.b, x.i)).join("");
+  return `<div class="card"><div class="head"><h2>Bestiario</h2><span class="muted">${C.beasts.length} creature</span></div>
+    <div class="row" style="flex-wrap:wrap;margin:.6rem 0">
+      <input type="text" id="beastQ" value="${esc(bst.q)}" placeholder="Cerca per nome o tipo" style="flex:1 1 12rem" aria-label="Cerca nel bestiario">
+      <button type="button" class="btn small primary" data-act="beastnew">Nuova creatura</button>
+      <select class="beastPick" aria-label="Aggiungi una bestia dal SRD"><option value="">Aggiungi dal SRD…</option>${srdOptions()}</select>
+    </div>
+    <div id="beastList">${list || `<div class="empty">${C.beasts.length ? "Nessuna creatura corrisponde alla ricerca." : "Nessuna creatura. Creane una o aggiungila dal SRD: statistiche, azioni e descrizione restano qui."}</div>`}</div>
+    <p class="muted" style="font-size:.78rem;margin:.7rem 0 0">Le bestie «dal SRD» vengono dal System Reference Document 5.1 di Wizards of the Coast (licenza CC BY 4.0).</p></div>`;
+}
+/* elenco di forme collegato a un incantesimo, un talento o un gruppo (fp = percorso dell'oggetto nella scheda) */
+function formsBox(fp, forms, compact){
+  const ids = (forms || []).filter(id => beastById(id));
+  const chips = ids.map(id => { const b = beastById(id), act = C.form && C.form.id === id;
+    return `<span class="fchip${act ? " on" : ""}"><button type="button" data-act="beastopen" data-id="${esc(id)}" title="Apri nel bestiario">${esc(b.name)} <span class="muted">GS ${esc(b.cr || "—")}</span></button><button type="button" data-act="${act ? "shapeoff" : "shapeon"}" data-id="${esc(id)}" title="${act ? "Torna normale" : "Trasformati"}" aria-label="${act ? "Torna normale" : "Trasformati in " + esc(b.name)}">${act ? "↺" : "⇄"}</button><button type="button" data-act="formrm" data-fp="${esc(fp)}" data-id="${esc(id)}" aria-label="Togli ${esc(b.name)} dalle forme">✕</button></span>`; }).join("");
+  const opts = C.beasts.filter(b => !ids.includes(b.id)).map(b => `<option value="${esc(b.id)}">${esc(b.name)} · GS ${esc(b.cr || "—")}</option>`).join("");
+  return `<div class="forms">${compact && !ids.length ? "" : `<span class="label">Forme di trasformazione</span>`}${chips ? `<div class="fchips">${chips}</div>` : ""}
+    <select class="formPick" data-fp="${esc(fp)}" aria-label="Aggiungi una forma"><option value="">+ Aggiungi una forma…</option>${opts ? `<optgroup label="Dal bestiario">${opts}</optgroup>` : ""}<optgroup label="Dal SRD (va anche nel bestiario)">${srdOptions()}</optgroup><option value="__new">Nuova creatura…</option></select></div>`;
+}
+function formsChips(forms){
+  const ids = (forms || []).filter(id => beastById(id)); if (!ids.length) return "";
+  return `<div class="fchips mini">${ids.map(id => { const b = beastById(id); return `<button type="button" class="fmini${C.form && C.form.id === id ? " on" : ""}" data-act="beastopen" data-id="${esc(id)}">${esc(b.name)}</button>`; }).join("")}</div>`;
+}
+function groupsCard(){
+  const g = C.formGroups.map((x, i) => `<div class="fgroup"><div class="row"><input type="text" data-p="formGroups.${i}.name" value="${esc(x.name)}" placeholder="Es. Forma selvatica" aria-label="Nome dell'elenco">
+      <button type="button" class="btn small ghost" data-act="fgdel" data-i="${i}" aria-label="Elimina elenco">✕</button></div>${formsBox("formGroups." + i, x.forms)}</div>`).join("");
+  const druid = C.classes.some(k => k.cls === "Druido") && !C.formGroups.some(x => /selvatic/i.test(x.name));
+  return `<div class="card"><div class="head"><h2>Trasformazioni</h2><button class="btn small primary" type="button" data-act="fgadd">Nuovo elenco</button></div>
+    <p class="muted" style="font-size:.85rem;margin:.4rem 0 .5rem">Elenchi di forme per capacità di classe (es. Forma selvatica). Le forme di incantesimi e talenti si aggiungono direttamente sotto ciascuno.</p>
+    ${g || `<div class="empty">Nessun elenco.${druid ? ` <button class="btn small" type="button" data-act="fgadd" data-name="Forma selvatica">Crea «Forma selvatica»</button>` : ""}</div>`}</div>`;
+}
+function shapeCard(){
+  const b = C.form && beastById(C.form.id); if (!b) return "";
+  const hp = num(C.form.hp), pct = Math.max(0, Math.min(100, Math.round(hp / Math.max(1, num(b.hp)) * 100)));
+  return `<div class="card shape"><div class="head"><h2>Trasformato in ${esc(b.name)}</h2><button type="button" class="btn small" data-act="shapeoff">Torna normale</button></div>
+    <p class="muted" style="margin:.3rem 0 .6rem">${esc(beastMeta(b))} · ${esc(b.speed)}</p>
+    <div class="row" style="flex-wrap:wrap;gap:.5rem"><b>PF della forma</b><input type="number" data-p="form.hp" data-redo="dash" value="${hp}" style="width:5rem" aria-label="Punti ferita della forma"><span class="muted">/ ${num(b.hp)}</span>
+      <input type="number" id="shapeAmt" placeholder="n." min="0" style="width:4.5rem" aria-label="Quantità">
+      <button type="button" class="btn small danger" data-act="shapedmg">Danni</button><button type="button" class="btn small" data-act="shapeheal">Cura</button></div>
+    <div class="bar" style="margin:.6rem 0"><i style="width:${pct}%"></i></div>
+    ${String(b.actions || "").trim() ? `<details><summary>Azioni della forma</summary><div class="sblock">${sbText(b.actions)}</div></details>` : ""}
+    <button type="button" class="btn small ghost" data-act="beastopen" data-id="${esc(b.id)}" style="margin-top:.4rem">Statistiche complete</button></div>`;
+}
+function linkForm(fp, v){
+  const obj = getPath(C, fp); if (!obj) return;
+  if (!Array.isArray(obj.forms)) obj.forms = [];
+  let id = v;
+  if (v === "__new"){ const b = blankBeast(); C.beasts.push(b); id = b.id; bst.edit = id; bst.open.add(id); }
+  else if (v.indexOf("srd:") === 0){
+    const r = SRD_BEASTS[num(v.slice(4))], ex = r && C.beasts.find(b => b.name === r[0]);
+    if (ex) id = ex.id; else { const b = srdBeast(num(v.slice(4))); if (!b) return; C.beasts.push(b); id = b.id; }
+  }
+  if (!obj.forms.includes(id)) obj.forms.push(id);
+  renderPane("beasts"); markDirty();
+  if (v === "__new"){ showTab("beasts"); renderTabs(); setTimeout(() => openBeast(id), 50); toast("Compila la nuova creatura"); }
+  else toast((beastById(id) || {}).name + " aggiunta alle forme");
+}
+function openBeast(id){
+  bst.open.add(id); if (activeTab !== "beasts"){ showTab("beasts"); renderTabs(); }
+  renderPane("beasts");
+  const el = $(`details.beast[data-bid="${CSS.escape(id)}"]`); if (el){ el.open = true; el.scrollIntoView({ block: "start", behavior: "smooth" }); }
+}
+function beastAct(act, t){
+  const id = t.dataset.id;
+  switch (act){
+    case "beastnew": { const b = blankBeast(); C.beasts.push(b); bst.edit = b.id; bst.open.add(b.id); bst.q = ""; renderPane("beasts"); markDirty(); openBeast(b.id); return true; }
+    case "beastedit": { bst.edit = bst.edit === id ? "" : id; bst.open.add(id); renderPane("beasts"); return true; }
+    case "beastdup": { const b = beastById(id); if (!b) return true; const c = clone(b); c.id = uid(); c.name = b.name + " (copia)"; C.beasts.push(c); bst.open.add(c.id); renderPane("beasts"); markDirty(); toast("Creatura duplicata"); return true; }
+    case "beastdel": {
+      const b = beastById(id); if (!b || !confirm(`Eliminare «${b.name}» dal bestiario?`)) return true;
+      C.beasts.splice(beastIdx(id), 1);
+      [C.spells, C.feats, C.formGroups].forEach(l => l.forEach(x => { if (Array.isArray(x.forms)) x.forms = x.forms.filter(f => f !== id); }));
+      if (C.form && C.form.id === id) C.form = null;
+      renderPane("beasts"); markDirty(); return true;
+    }
+    case "beasthpfull": { const b = beastById(id); if (b){ b.hpCur = num(b.hp); renderPane("beasts"); markDirty(); } return true; }
+    case "beastopen": { openBeast(id); return true; }
+    case "shapeon": { const b = beastById(id); if (!b) return true; C.form = { id, hp: num(b.hp) }; renderPane("dash"); markDirty(); toast("Trasformato in " + b.name + ": PF della forma nel Riepilogo"); return true; }
+    case "shapeoff": { C.form = null; renderPane("dash"); markDirty(); toast("Tornato alla forma normale"); return true; }
+    case "shapedmg": case "shapeheal": {
+      const b = C.form && beastById(C.form.id), a = num(($("#shapeAmt") || {}).value); if (!b || a <= 0) return true;
+      if (act === "shapeheal"){ C.form.hp = Math.min(num(b.hp), num(C.form.hp) + a); renderPane("dash"); markDirty(); return true; }
+      const left = num(C.form.hp) - a;
+      if (left > 0){ C.form.hp = left; renderPane("dash"); markDirty(); return true; }
+      C.form = null; renderPane("dash"); markDirty();
+      toast(left < 0 ? `La forma è caduta: torni normale e i ${-left} danni in più vanno ai tuoi PF` : "La forma è caduta: torni normale");
+      return true;
+    }
+    case "formrm": { const o = getPath(C, t.dataset.fp); if (o && Array.isArray(o.forms)){ o.forms = o.forms.filter(f => f !== id); renderPane("beasts"); markDirty(); } return true; }
+    case "fgadd": { C.formGroups.push({ id: uid(), name: t.dataset.name || "", forms: [] }); renderPane("feats"); markDirty(); return true; }
+    case "fgdel": { const g = C.formGroups[num(t.dataset.i)]; if (g && (!g.forms.length || confirm(`Eliminare l'elenco «${g.name || "senza nome"}»? Le creature restano nel bestiario.`))){ C.formGroups.splice(num(t.dataset.i), 1); renderPane("feats"); markDirty(); } return true; }
+  }
+  return false;
+}
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.classList && d.classList.contains("beast")){ if (d.open) bst.open.add(d.dataset.bid); else bst.open.delete(d.dataset.bid); } }, true);
 /* ---------- libro degli incantesimi ---------- */
 function spellSummary(s){
   const comp = String(s.comp || "").replace(/\s*\(.*?\)/g, "").trim();
@@ -4311,6 +4569,7 @@ function spellRow(s, i){
       ${num(s.level) > 0 ? `<button type="button" class="btn small" data-act="castopen" data-id="${esc(s.id)}" aria-label="Scegli il livello dello slot" aria-expanded="${open}">▾</button>` : "<span></span>"}
     </div>
     ${open ? `<div class="castopts"><span class="label">Lancia con</span>${castOptions(s)}</div>` : ""}
+    ${formsChips(s.forms)}
     <details><summary>Dettagli e modifica</summary>
       <dl class="smeta">${meta("Scuola", s.school)}${meta("Tempo di lancio", s.time)}${meta("Gittata", s.range)}${meta("Durata", s.dur)}${meta("Componenti", s.comp, true)}</dl>
       ${spellDesc(s)}
@@ -4322,6 +4581,7 @@ function spellRow(s, i){
           <label class="row"><input type="checkbox" ${p("ritual")} ${s.ritual ? "checked" : ""}> Rituale</label></div>
         <label class="field" style="grid-column:1/-1"><span class="label">Note (dadi di danno, CD, effetti)</span><textarea ${p("note")} rows="2">${esc(s.note)}</textarea></label>
       </div>
+      ${formsBox("spells." + i, s.forms)}
       <button type="button" class="btn small danger" style="margin-top:.5rem" data-act="del" data-list="spells" data-i="${i}">Rimuovi dal libro</button>
     </details>
   </div>`;
@@ -4493,7 +4753,7 @@ function paneFeats(){
       <textarea data-p="log.${i}.text" rows="4" aria-label="Appunti della sessione" placeholder="Cosa è successo, PNG incontrati, ricompense, obiettivi…">${esc(e.text)}</textarea>
     </div>`).join("");
   return `
-  ${raceCard()}${classFeatCard()}${featsCard()}
+  ${raceCard()}${classFeatCard()}${featsCard()}${groupsCard()}
   <div class="card">
     <div class="head"><h2>Diario delle sessioni</h2><button class="btn small primary" type="button" data-act="add" data-list="log">Nuova sessione</button></div>
     <div style="margin-top:.75rem">${log || '<div class="empty">Nessuna sessione registrata. Aggiungila all\'inizio della serata e scrivi mentre giochi.</div>'}</div>
@@ -4604,7 +4864,7 @@ function moveCard(id, d, to){
   setTheme({ layout: L }, false); applyLayout();
   const el = $$(".cc").find(x => x.dataset.cc === id); if (el){ if (to) showTab(to), renderTabs(); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 }
-const PANES = { dash: paneDash, sheet: paneSkills, spells: paneSpells, feats: paneFeats, inv: paneInv, settings: paneSettings };
+const PANES = { dash: paneDash, sheet: paneSkills, spells: paneSpells, feats: paneFeats, inv: paneInv, beasts: paneBeasts, settings: paneSettings };
 /* le sezioni possono stare in schede diverse: ogni ridisegno aggiorna tutte le schede di contenuto */
 function renderPane(name){
   if (name === "settings"){ const el = $("#pane-settings"); el.innerHTML = paneSettings(); enhanceCards(el); derive(); updateStoreInfo(); refreshSyncInfo(); renderHistory(); return; }
@@ -4677,10 +4937,10 @@ function featsCard(){
     const g = GEN.feats.find(x => x.n === f.name);
     if (g) return `<details class="featrow"><summary><b>${esc(g.n)}</b>${g.it ? ` <span class="muted">${esc(g.it)}</span>` : ""}${g.mod ? ` <span class="badge">${esc(g.mod)}</span>` : ""}
       <button type="button" class="btn small ghost" data-act="del" data-list="feats" data-i="${i}" aria-label="Rimuovi talento">✕</button></summary>
-      <div style="padding:.4rem 0 .2rem">${g.pre && g.pre !== "Nessuno" ? `<p class="muted" style="margin:0 0 .3rem;font-size:.85rem">Prerequisiti: ${esc(g.pre)}</p>` : ""}${multi(g.d)}</div></details>`;
+      <div style="padding:.4rem 0 .2rem">${g.pre && g.pre !== "Nessuno" ? `<p class="muted" style="margin:0 0 .3rem;font-size:.85rem">Prerequisiti: ${esc(g.pre)}</p>` : ""}${multi(g.d)}${formsBox("feats." + i, f.forms, true)}</div></details>${formsChips(f.forms)}`;
     return `<div class="featrow"><div class="row"><input type="text" data-p="feats.${i}.name" value="${esc(f.name)}" placeholder="Nome del talento" aria-label="Nome del talento">
       <button type="button" class="btn small ghost" data-act="del" data-list="feats" data-i="${i}" aria-label="Rimuovi talento">✕</button></div>
-      <textarea data-p="feats.${i}.d" rows="2" placeholder="Descrizione" aria-label="Descrizione del talento">${esc(f.d || "")}</textarea></div>`;
+      <textarea data-p="feats.${i}.d" rows="2" placeholder="Descrizione" aria-label="Descrizione del talento">${esc(f.d || "")}</textarea>${formsBox("feats." + i, f.forms, true)}</div>`;
   }).join("");
   return `<div class="card"><h2>Talenti</h2>
     <div class="row" style="margin:.5rem 0;flex-wrap:wrap"><select id="featPick" aria-label="Scegli un talento"><option value="">Aggiungi un talento…</option>${opts}</select>
@@ -4842,6 +5102,7 @@ function onClick(e){
   const t = e.target.closest("[data-act],[data-tab]"); if (!t) return;
   if (t.dataset.tab){ const same = t.dataset.tab === activeTab; showTab(t.dataset.tab); window.scrollTo({ top: 0, behavior: same ? "smooth" : "auto" }); return; }
   const act = t.dataset.act;
+  if (beastAct(act, t)) return;
   switch (act){
     case "damage": case "heal": case "temp": hpAction(act); return;
     case "hpfull": {
@@ -4943,7 +5204,7 @@ function onClick(e){
       if (i < 0 || j < 0 || j >= o.length) return;
       [o[i], o[j]] = [o[j], o[i]]; setTheme({ sbTabs: o }); renderTabs(); return;
     }
-    case "tabreset": { setTheme({ sbTabs: ["dash","sheet","spells","feats","inv"] }); renderTabs(); if (activeTab === "settings") renderPane("settings"); return; }
+    case "tabreset": { setTheme({ sbTabs: ["dash","sheet","spells","feats","inv","beasts"] }); renderTabs(); if (activeTab === "settings") renderPane("settings"); return; }
     case "backup": { exportAll(); return; }
     case "addcat": {
       const r = SPELLDB[num(t.dataset.n)]; if (!r) return;
@@ -5002,6 +5263,7 @@ function onField(e){
   else v = t.value;
   if (p === "inspiration" || p === "concentration" || p === "guidance") v = v ? 1 : 0;
   setPath(C, p, v);
+  if (/^beasts\.\d+\./.test(p)) refreshBeastHead(num(p.split(".")[1]));
   if (/^slots\.\d\.max$/.test(p)){ const s = getPath(C, p.replace(".max", "")); s.used = Math.min(num(s.used), num(s.max)); }
   if (/^classes\.\d+\.(lvl|die)$/.test(p)){
     if (p.endsWith(".lvl") && e.type === "change") setPath(C, p, Math.max(1, Math.min(20, Math.round(num(v, 1)))));
@@ -5038,6 +5300,9 @@ function onAny(e){
   if (t.id === "catLvl" && e.type === "change"){ cat.lvl = t.value; cat.max = 30; renderCatalog(); return; }
   if (t.id === "catCls" && e.type === "change"){ cat.cls = t.value; cat.max = 30; renderCatalog(); return; }
   if (t.id === "bookQ" && e.type === "input"){ book.q = t.value; renderBook(); return; }
+  if (t.id === "beastQ" && e.type === "input"){ bst.q = t.value; const el = $("#beastList"); if (el){ const y = window.scrollY; renderPane("beasts"); const q = $("#beastQ"); if (q){ q.focus(); q.setSelectionRange(q.value.length, q.value.length); } window.scrollTo(0, y); } return; }
+  if (t.classList && t.classList.contains("formPick") && e.type === "change"){ const v = t.value; t.value = ""; if (v) linkForm(t.dataset.fp, v); return; }
+  if (t.classList && t.classList.contains("beastPick") && e.type === "change"){ const v = t.value; t.value = ""; if (v){ const b = srdBeast(num(v.slice(4))); if (b){ C.beasts.push(b); bst.open.add(b.id); renderPane("beasts"); markDirty(); openBeast(b.id); toast(b.name + " aggiunto al bestiario"); } } return; }
   if (t.id === "bookPrep" && e.type === "change"){ book.prep = t.checked; renderBook(); return; }
   if (t.id === "rollMod"){ rollModVal = num(t.value); return; }
   if (t.id === "armorSel" && e.type === "change"){
