@@ -46,3 +46,12 @@ Indicativamente circa 100.000 richieste al giorno e circa 100.000 scritture al g
 - Senza un codice valido il server non legge e non scrive niente.
 - Il codice sta solo nelle impostazioni segrete di Cloudflare e in ogni dispositivo che hai collegato. Non è nel repo.
 - Per cambiarlo, aggiorna `ACCESS_CODES` e rifai il deploy. Attenzione: un codice nuovo apre uno spazio nuovo e vuoto. Per non perdere le schede, prima esporta un backup (o tieni il vecchio codice nella lista finché non hai importato tutto).
+
+## Pubblicazione come Worker (quella usata ora)
+
+Oggi Sbrecia è pubblicata come **Worker** chiamato `sbrecia`: i file dell'app sono inclusi nel Worker, con lo stesso server `/api/` e lo stesso database D1. Per aggiornarlo dopo una modifica:
+
+1. `python3 deploy/build_worker.py`
+2. `CF_ACCOUNT=<id account> CF_DB=<id database> CF_TOKEN=<token API> bash deploy/upload.sh`
+
+Il codice `ACCESS_CODES` è un *secret* del Worker (Workers & Pages → sbrecia → Settings → Variables and Secrets). Non viene toccato dagli aggiornamenti.
